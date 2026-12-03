@@ -1,0 +1,44 @@
+# Build outputs
+build/
+*/build/
+cmake-build-*/
+Testing/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+*.dSYM/
+
+# Python (future backend & scripts)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Vite (future frontend)
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Secrets and local environment
+.env
+.env.*
+*.pem
+*.key
+*.crt
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
