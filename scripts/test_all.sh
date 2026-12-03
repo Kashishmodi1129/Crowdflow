@@ -18,3 +18,7 @@ if [[ ! -x "${PYTHON_BIN}" ]]; then
 fi
 
 (cd "${ROOT_DIR}/backend" && "${PYTHON_BIN}" -m pytest -v)
+
+if [[ -d "${ROOT_DIR}/frontend/node_modules" ]]; then
+  (cd "${ROOT_DIR}/frontend" && npm run typecheck && npm test && npm run build)
+fi

@@ -2,7 +2,7 @@
 
 **Intelligent Crowd Management, Crowd Flow Optimization, and Emergency Evacuation Simulation Platform**
 
-> **Current Project Status:** **Phase 2 — Simulation Engine and FastAPI Backend** is implemented and verified on top of Phase 1's custom DSA engine. The React/TypeScript/Vite frontend UI, 2D/3D visualization modes, dynamic heatmaps, and Phase 5 adaptive congestion-aware routing remain **planned for Phases 3–6**.
+> **Current Project Status:** **Phase 3 — Professional Frontend & Interactive Venue Explorer** is implemented and verified on top of the Phase 1 C++20 DSA engine and Phase 2 C++20 simulation engine + FastAPI backend. The live 2D/3D agent renderers (`StickmanRenderer`, `ParticleRenderer`, `ThreeDRenderer`), directional flow heatmaps, and adaptive congestion-aware routing remain **planned for Phases 4–6**.
 
 ---
 
@@ -78,9 +78,9 @@ All three planned visualization modes will read from the **same C++20 simulation
 |---|---|---|---|
 | Core DSA & Simulation Engine | **C++20** + **CMake** + `nlohmann/json` | **Phase 1 DSA & Phase 2 Engine Implemented** | N/A (stdin/stdout JSON Lines) |
 | Backend Communication Layer | **Python FastAPI** + **Pydantic** | **Phase 2 Implemented** | Default **`8010`** (env-configurable, conflict-checked; **never `8000`**) |
-| Operational Frontend | **React + TypeScript + Vite** | Planned (Phase 3) | Preferred **`5173`** (configurable if occupied) |
-| 2D Visualization | **HTML Canvas** | Planned (Phase 4) | Served via Frontend |
-| 3D Visualization | **Three.js** | Planned (Phase 4) | Served via Frontend |
+| Operational Frontend | **React + TypeScript + Vite** | **Phase 3 Implemented** | Default **`5173`** (`http://127.0.0.1:5173`) |
+| 2D Visualization | **HTML Canvas** (`StickmanRenderer` / `ParticleRenderer` interfaces ready) | Planned (Phase 4) | Served via Frontend |
+| 3D Visualization | **Three.js** (`ThreeDRenderer` interface ready) | Planned (Phase 4) | Served via Frontend |
 
 See [docs/architecture.md](docs/architecture.md), [docs/simulation-model.md](docs/simulation-model.md), and [docs/api-contract.md](docs/api-contract.md) for full details.
 
@@ -91,6 +91,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/simulation-model.md](doc
 - **Phase 1 Custom DSA (`engine/`):** `Graph`, `CircularQueue<T>`, `MinHeap<T>` / `MaxHeap<T>`, `HashTable<K, V>`, `DynamicArray<T>`, `bfs()`, `dfs()`, and blocked-aware `dijkstra()`.
 - **Phase 2 Simulation Engine (`engine/include/simulation/`, `engine/src/simulation/`):** deterministic discrete-time `SimulationEngine`, `Agent`, `ZoneState` (backed by `CircularQueue<int>`), `PathwayState` (synchronized with `Graph`), 6 validated venue templates, 8 scenarios, versioned `2.0.0` state snapshots, and long-running JSON Lines server `crowdflow_sim_server`.
 - **Phase 2 Python FastAPI Backend (`backend/`):** REST API endpoints, Pydantic validation, per-session `EngineProcessManager` (isolated child processes, stderr draining, timeouts, crash detection, graceful shutdown), CORS for port `5173`, and strict port `8010` enforcement (never `8000`).
+- **Phase 3 Operational Frontend (`frontend/`):** React + TypeScript + Vite command centre with Overview, interactive top-down Venue Explorer (all 6 templates, clickable zones & pathways, contextual drawer), Simulation Studio (full backend lifecycle & config), zone occupancy Heatmaps, Queue Management, Analytics & Reports, Emergency Control, and Phase 4 renderer interface stubs (`StickmanRenderer`, `ParticleRenderer`, `ThreeDRenderer`).
 
 Detailed notes: [docs/dsa-design.md](docs/dsa-design.md), [docs/simulation-model.md](docs/simulation-model.md), [docs/api-contract.md](docs/api-contract.md), and [docs/development-roadmap.md](docs/development-roadmap.md).
 
@@ -109,6 +110,12 @@ From the repository root (`Crowdflow/`):
 
 # Start the FastAPI backend on http://127.0.0.1:8010 (never port 8000)
 ./scripts/run_backend.sh
+
+# In a second terminal, install & start the React frontend on http://127.0.0.1:5173
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
 ```
 
 Direct CMake commands:

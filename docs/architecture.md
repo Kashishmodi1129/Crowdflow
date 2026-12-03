@@ -5,10 +5,10 @@
 Crowdflow separates high-performance graph/simulation logic from API transport and visual rendering:
 
 ```text
-React + TypeScript + Vite UI (Port 5173 — Planned Phase 3/4)
-  ├── Operational Controls & Contextual Zone Panels
-  ├── Shared Simulation State Store
-  └── Unified Renderers: Stickman 2D | Particle 2D | 3D Human (Three.js)
+React + TypeScript + Vite UI (Port 5173 — Implemented Phase 3)
+  ├── Operational Controls & Contextual Venue Explorer
+  ├── Shared Simulation State Store (SimulationContext)
+  └── Phase 4 Renderer Interfaces: StickmanRenderer | ParticleRenderer | ThreeDRenderer (Stubs Ready)
           │
           ▼  REST / JSON (WebSocket planned for Phase 3/4)
 Python FastAPI Service (Port 8010; never 8000 — Implemented Phase 2)

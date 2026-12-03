@@ -29,7 +29,7 @@ Crowdflow addresses crowd-management planning, bottleneck analysis, and emergenc
 | BFS, DFS, and blocked-aware Dijkstra shortest path | **Implemented (Phase 1)** |
 | Discrete-time/agent crowd simulation engine & 6 templates | **Implemented (Phase 2)** |
 | Python FastAPI service (port 8010) & JSON Lines bridge | **Implemented (Phase 2)** |
-| React + TypeScript + Vite operational UI (port 5173) | Planned (Phase 3) |
-| Stickman 2D, Dot/Particle 2D, 3D Human modes | Planned (Phase 4) |
+| React + TypeScript + Vite operational UI (port 5173) | **Implemented (Phase 3)** |
+| Stickman 2D, Dot/Particle 2D, 3D Human renderers | Interfaces ready (Phase 3); Rendering Planned (Phase 4) |
 | Occupancy/flow heatmaps & adaptive congestion routing | Planned (Phase 5) |
 | End-to-end validation, benchmarks, and final polish | Planned (Phase 6) |
