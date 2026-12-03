@@ -44,7 +44,7 @@ export const TopHeader: React.FC = () => {
               />
             </>
           ) : (
-            <StatusBadge label={`Mode Pref: ${visualizationMode}`} tone="neutral" />
+            <StatusBadge label={`Renderer: ${visualizationMode}`} tone="neutral" />
           )}
         </div>
       </div>

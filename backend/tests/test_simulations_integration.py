@@ -48,6 +48,11 @@ async def test_full_simulation_lifecycle_with_real_cpp_engine() -> None:
             snap = step_resp.json()
             assert snap["elapsed_ticks"] == 20
             assert snap["metrics"]["spawned_agents"] > 0
+            assert len(snap["agents"]) > 0
+            first_agent = snap["agents"][0]
+            assert isinstance(first_agent["x"], (int, float))
+            assert isinstance(first_agent["y"], (int, float))
+            assert isinstance(first_agent["heading"], (int, float))
 
             # Pause prevents stepping.
             pause_resp = await client.post(f"/api/v1/simulations/{sim_id}/pause")
@@ -197,4 +202,44 @@ async def test_all_eight_scenarios_via_fastapi() -> None:
                 data = step.json()
                 assert data["scenario"] == scenario
                 assert data["elapsed_ticks"] == 15
+                await client.delete(f"/api/v1/simulations/{sim_id}")
+
+
+@pytest.mark.anyio
+async def test_high_density_thousand_agent_snapshot() -> None:
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://testserver",
+        ) as client:
+            create_resp = await client.post(
+                "/api/v1/simulations",
+                json={
+                    "venue_template": "STADIUM",
+                    "scenario": "NORMAL_CROWD",
+                    "total_population": 1000,
+                    "arrival_rate": 1000.0,
+                    "duration_seconds": 300.0,
+                    "random_seed": 7,
+                    "simulation_speed": 2.0,
+                },
+            )
+            assert create_resp.status_code == 201
+            sim_id = create_resp.json()["simulation_id"]
+            try:
+                step_resp = await client.post(
+                    f"/api/v1/simulations/{sim_id}/step",
+                    json={"ticks": 60},
+                )
+                assert step_resp.status_code == 200
+                snap = step_resp.json()
+                assert len(snap["agents"]) >= 500
+                assert all(
+                    isinstance(a["x"], (int, float))
+                    and isinstance(a["y"], (int, float))
+                    and isinstance(a["heading"], (int, float))
+                    for a in snap["agents"]
+                )
+            finally:
                 await client.delete(f"/api/v1/simulations/{sim_id}")

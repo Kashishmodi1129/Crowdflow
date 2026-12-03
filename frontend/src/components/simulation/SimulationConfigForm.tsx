@@ -401,8 +401,8 @@ export const SimulationConfigForm: React.FC<{
             marginBottom: 6,
           }}
         >
-          <span className="form-label">Visualization Mode Preference</span>
-          <StatusBadge label="PHASE 4 PLANNED" tone="blue" />
+          <span className="form-label">Visualization Mode</span>
+          <StatusBadge label="LIVE RENDERERS" tone="green" />
         </div>
         <div className="viz-mode-grid">
           {VISUALIZATION_MODES.map((m) => {
@@ -416,14 +416,14 @@ export const SimulationConfigForm: React.FC<{
               >
                 <span style={{ fontWeight: 600, fontSize: 12 }}>{m.label}</span>
                 <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                  {m.targetPhase} renderer
+                  Shared C++ state
                 </span>
               </button>
             );
           })}
         </div>
         <div className="form-hint" style={{ marginTop: 4 }}>
-          Preference is stored for Phase 4 renderer integration; live agent rendering is not yet active in Phase 3.
+          Switch freely between Stickman 2D, Particle 2D, and 3D Low-Poly without resetting the session.
         </div>
       </div>
 

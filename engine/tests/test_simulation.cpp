@@ -220,6 +220,51 @@ void testDeterministicServiceRateAndQueueMath() {
     CF_ASSERT_TRUE(snap.metrics.total_waiting > 0);
 }
 
+void testAgentSnapshotSpatialCoordinates() {
+    SimulationEngine engine;
+    SimulationConfig cfg;
+    cfg.simulation_id = "coords-test";
+    cfg.venue_template = VenueTemplateType::COLLEGE_FEST;
+    cfg.scenario = ScenarioType::NORMAL_CROWD;
+    cfg.total_population = 30;
+    cfg.arrival_rate = 60.0;
+    cfg.duration_seconds = 120.0;
+    cfg.random_seed = 42;
+
+    std::string err;
+    CF_ASSERT_TRUE(engine.create(cfg, err));
+    CF_ASSERT_TRUE(engine.start(err));
+    CF_ASSERT_TRUE(engine.step(15, err));
+
+    const SimulationStateSnapshot s1 = engine.getStateSnapshot();
+    CF_ASSERT_TRUE(s1.agents.size() > 0);
+    bool saw_moving = false;
+    for (std::size_t i = 0; i < s1.agents.size(); ++i) {
+        const auto& a = s1.agents[i];
+        CF_ASSERT_TRUE(std::isfinite(a.x));
+        CF_ASSERT_TRUE(std::isfinite(a.y));
+        CF_ASSERT_TRUE(std::isfinite(a.heading));
+        if (a.pathway_from >= 0 && a.pathway_to >= 0) {
+            saw_moving = true;
+        }
+    }
+    CF_ASSERT_TRUE(saw_moving);
+
+    // Stepping updates coordinates of moving agents.
+    CF_ASSERT_TRUE(engine.step(3, err));
+    const SimulationStateSnapshot s2 = engine.getStateSnapshot();
+    bool position_changed = false;
+    for (std::size_t i = 0; i < s1.agents.size(); ++i) {
+        if (s1.agents[i].id == s2.agents[i].id &&
+            (std::fabs(s1.agents[i].x - s2.agents[i].x) > 1e-4 ||
+             std::fabs(s1.agents[i].y - s2.agents[i].y) > 1e-4)) {
+            position_changed = true;
+            break;
+        }
+    }
+    CF_ASSERT_TRUE(position_changed);
+}
+
 } // namespace
 
 void registerSimulationTests() {
@@ -232,4 +277,6 @@ void registerSimulationTests() {
                              testInvalidConfigsRejected);
     crowdflow::test::runTest("SimulationEngine: deterministic service rate and queue math",
                              testDeterministicServiceRateAndQueueMath);
+    crowdflow::test::runTest("SimulationEngine: authoritative agent coordinates and movement",
+                             testAgentSnapshotSpatialCoordinates);
 }

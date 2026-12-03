@@ -897,6 +897,9 @@ SimulationStateSnapshot SimulationEngine::getStateSnapshot() const {
     snap.scenario = scenarioTypeToString(config_.scenario);
     snap.random_seed = config_.random_seed;
 
+    dsa::HashTable<int, int> zone_queue_counts(zones_.size() * 2 + 8);
+    dsa::HashTable<int, int> zone_occ_counts(zones_.size() * 2 + 8);
+
     int total_waiting = 0;
     for (std::size_t i = 0; i < agents_.size(); ++i) {
         const Agent& a = agents_[i];
@@ -909,6 +912,64 @@ SimulationStateSnapshot SimulationEngine::getStateSnapshot() const {
         as.pathway_to = a.pathway_to;
         as.movement_progress = a.movement_progress;
         as.priority = a.priority;
+
+        if (a.pathway_from >= 0 && a.pathway_to >= 0) {
+            const ZoneState* src = getZone(a.pathway_from);
+            const ZoneState* dst = getZone(a.pathway_to);
+            if (src != nullptr && dst != nullptr) {
+                const double dx = dst->x - src->x;
+                const double dy = dst->y - src->y;
+                const double len = std::hypot(dx, dy);
+                const double t = std::clamp(a.movement_progress, 0.0, 1.0);
+                if (len > 1e-6) {
+                    const double nx = -dy / len;
+                    const double ny = dx / len;
+                    // Keep opposing traffic in separate lanes and spread agents slightly.
+                    const double lane_offset = 0.65 + 0.30 * static_cast<double>((a.id % 3) - 1);
+                    as.x = src->x + dx * t + nx * lane_offset;
+                    as.y = src->y + dy * t + ny * lane_offset;
+                    as.heading = std::atan2(dy, dx);
+                } else {
+                    as.x = src->x;
+                    as.y = src->y;
+                    as.heading = 0.0;
+                }
+            }
+        } else {
+            const ZoneState* curr_zone = getZone(a.current_zone_id);
+            if (curr_zone != nullptr) {
+                if (a.state == AgentState::QUEUED) {
+                    int* q_ptr = zone_queue_counts.search(curr_zone->id);
+                    const int slot = (q_ptr != nullptr) ? *q_ptr : 0;
+                    zone_queue_counts.insert(curr_zone->id, slot + 1);
+                    const int col = slot % 4;
+                    const int row = slot / 4;
+                    as.x = curr_zone->x - 1.8 - static_cast<double>(col) * 0.9;
+                    as.y = curr_zone->y + 1.6 + static_cast<double>(row) * 0.9;
+                    as.heading = -0.35; // Facing toward the service counter.
+                } else {
+                    int* o_ptr = zone_occ_counts.search(curr_zone->id);
+                    const int slot = (o_ptr != nullptr) ? *o_ptr : 0;
+                    zone_occ_counts.insert(curr_zone->id, slot + 1);
+                    const double radius =
+                        (a.state == AgentState::COMPLETED)
+                            ? 0.0
+                            : std::min(3.6, 0.72 * std::sqrt(static_cast<double>(slot + 1)));
+                    const double theta =
+                        static_cast<double>(slot + (a.id % 5)) * 2.399963229728653;
+                    as.x = curr_zone->x + radius * std::cos(theta);
+                    as.y = curr_zone->y + radius * std::sin(theta);
+
+                    const ZoneState* dest = getZone(a.destination_zone_id);
+                    if (dest != nullptr && dest->id != curr_zone->id) {
+                        as.heading = std::atan2(dest->y - as.y, dest->x - as.x);
+                    } else {
+                        as.heading = theta;
+                    }
+                }
+            }
+        }
+
         snap.agents.pushBack(std::move(as));
 
         if (a.state == AgentState::QUEUED || a.state == AgentState::WAITING) {

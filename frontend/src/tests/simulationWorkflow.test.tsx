@@ -172,6 +172,14 @@ describe('SimulationStudioPage and offline handling', () => {
       expect(screen.getByRole('button', { name: /^Resume$/i })).toBeInTheDocument();
     });
 
+    // Switching renderers preserves session, ticks, and paused state without resetting.
+    fireEvent.click(screen.getByRole('button', { name: /^Particle 2D$/i }));
+    expect(screen.getByText(/10 ticks/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Resume$/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^3D Low-Poly$/i }));
+    expect(screen.getByText(/10 ticks/i)).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));
     await waitFor(() => {
       expect(screen.getByText(/0 ticks/i)).toBeInTheDocument();

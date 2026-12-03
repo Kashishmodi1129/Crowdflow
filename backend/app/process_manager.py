@@ -84,6 +84,8 @@ class EngineProcessManager:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            # Large crowd snapshots (500-5000+ agents) exceed asyncio's 64 KiB default line limit.
+            limit=16 * 1024 * 1024,
         )
         session = ManagedSession(simulation_id=simulation_id, process=process)
         session.stderr_task = asyncio.create_task(self._drain_stderr(session))

@@ -34,11 +34,12 @@ Crowdflow is developed incrementally across six phases. Each phase builds on ver
 
 ---
 
-## Phase 4 — Stickman, Particle, and 3D Simulation (**Planned**)
+## Phase 4 — Stickman, Particle, and 3D Simulation (**Implemented**)
 
-- Implement **Stickman 2D** and **Dot / Particle 2D** modes on HTML Canvas.
-- Implement **3D Human Simulation** in **Three.js** using original low-poly human assets and an isometric/top-down GTA-inspired camera perspective.
-- Connect all three visualization modes to the exact same C++20 simulation engine and live simulation state.
+- Extended C++20 `AgentSnapshot` (`x`, `y`, `heading` deterministic world coordinates) and FastAPI subprocess `StreamReader` (`16 MiB` limit) for high-density live snapshots.
+- Implemented **Stickman 2D** (`StickmanRenderer`) and **Dot / Particle 2D** (`ParticleRenderer`) on HTML Canvas 2D with zoom/pan/fit/reset camera controls and `Labels` / `Pathways` / `Agent IDs` toggles.
+- Implemented **3D Human Simulation** (`ThreeDRenderer`) in **Three.js** using instanced low-poly humanoid meshes (`MAX_AGENTS = 2500`), procedural venue structures, lighting/shadows, floor-clamped `OrbitControls`, and WebGL fallback diagnostics.
+- Connected all three renderers via `CrowdViewport` to the exact same C++20 simulation engine and live simulation state, verified at 100 / 500 / 1,000 agents and end-to-end in headless Chrome.
 
 ---
 

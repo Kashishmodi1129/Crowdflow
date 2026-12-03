@@ -1,12 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useSimulation } from '../state/SimulationContext';
 import { EmptyState } from '../components/common/EmptyState';
 import { MetricCard } from '../components/common/MetricCard';
 import { Panel } from '../components/common/Panel';
 import { StatusBadge, toneForSimulationStatus, toneForZoneStatus } from '../components/common/StatusBadge';
+import { CrowdViewport } from '../components/simulation/CrowdViewport';
 import { PlaybackControls } from '../components/simulation/PlaybackControls';
 import { SimulationConfigForm } from '../components/simulation/SimulationConfigForm';
-import { VenueFloorPlanSvg } from '../components/venue/VenueFloorPlanSvg';
 
 export const SimulationStudioPage: React.FC = () => {
   const {
@@ -22,6 +22,7 @@ export const SimulationStudioPage: React.FC = () => {
     simulationBusy,
     autoStepping,
     setAutoStepping,
+    setPlaybackSpeed,
     createAndSelectSimulation,
     startActiveSimulation,
     pauseActiveSimulation,
@@ -32,8 +33,6 @@ export const SimulationStudioPage: React.FC = () => {
     fetchActiveResults,
     deleteActiveSimulation,
   } = useSimulation();
-
-  const [inspectedZoneId, setInspectedZoneId] = useState<number | null>(null);
 
   const progressPct = useMemo(() => {
     if (!activeSnapshot) return 0;
@@ -102,22 +101,39 @@ export const SimulationStudioPage: React.FC = () => {
             />
 
             {activeSnapshot ? (
-              <div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 8,
                     fontSize: 12,
                     color: 'var(--text-secondary)',
-                    marginBottom: 4,
                   }}
                 >
                   <span className="mono">
                     t = {activeSnapshot.simulation_time.toFixed(1)}s · {activeSnapshot.elapsed_ticks} ticks
                   </span>
-                  <span className="mono">
-                    {progressPct.toFixed(1)}% · Speed {activeSession?.simulation_speed ?? 1}×
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <label htmlFor="live-speed-select" style={{ fontSize: 11.5 }}>
+                      Speed:
+                    </label>
+                    <select
+                      id="live-speed-select"
+                      className="form-control mono"
+                      style={{ width: 'auto', padding: '3px 7px', fontSize: 11.5 }}
+                      value={activeSession?.simulation_speed ?? 1}
+                      onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
+                    >
+                      <option value={1}>1×</option>
+                      <option value={2}>2×</option>
+                      <option value={5}>5×</option>
+                      <option value={10}>10×</option>
+                    </select>
+                    <span className="mono">{progressPct.toFixed(1)}%</span>
+                  </div>
                 </div>
                 <div className="progress-track">
                   <div className="progress-fill" style={{ width: `${progressPct}%` }} />
@@ -160,15 +176,14 @@ export const SimulationStudioPage: React.FC = () => {
             </div>
 
             <Panel
-              title="Live Spatial Snapshot"
-              subtitle={`Schema v${activeSnapshot.schema_version} · Visualization preference: ${visualizationMode} (Phase 4 renderers pending)`}
+              title="Real-Time Crowd Visualization"
+              subtitle={`Schema v${activeSnapshot.schema_version} · Active Renderer: ${visualizationMode} · Authoritative C++ State`}
             >
-              <VenueFloorPlanSvg
-                zones={activeSnapshot.zones}
-                pathways={activeSnapshot.pathways}
-                selectedZoneId={inspectedZoneId}
-                selectedPathwayKey={null}
-                onSelectZone={setInspectedZoneId}
+              <CrowdViewport
+                mode={visualizationMode}
+                topology={venueDetail}
+                snapshot={activeSnapshot}
+                onChangeMode={setVisualizationMode}
               />
             </Panel>
 

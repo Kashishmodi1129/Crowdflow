@@ -63,7 +63,10 @@ Error:
       "pathway_from": 1,
       "pathway_to": 3,
       "movement_progress": 0.45,
-      "priority": 0
+      "priority": 0,
+      "x": 20.8,
+      "y": 29.2,
+      "heading": -0.71
     }
   ],
   "zones": [

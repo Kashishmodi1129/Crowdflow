@@ -19,7 +19,10 @@ Crowdflow uses a **deterministic discrete-time simulation** written in **C++20**
 Each simulated visitor has:
 - `id`: unique positive integer ID.
 - `current_zone_id`, `destination_zone_id`, `final_goal_zone_id`.
-- `pathway_from`, `pathway_to`, `movement_progress` ($\in [0.0, 1.0]$): tracks edge traversal so future 2D/3D renderers can interpolate positions along pathways.
+- `pathway_from`, `pathway_to`, `movement_progress` ($\in [0.0, 1.0]$): tracks edge traversal so 2D/3D renderers interpolate positions along pathways smoothly.
+- `x`, `y`, `heading` (added in Phase 4 snapshot projection): deterministic world-space coordinates in meters (`m`) and orientation in radians (`rad`) computed in `SimulationEngine::getStateSnapshot()`:
+  - **Moving agents:** linear interpolation along the active edge `(pathway_from -> pathway_to)` with directional perpendicular lane offset so opposite streams separate cleanly.
+  - **Queued / waiting / servicing agents:** arranged along serpentine queue slots outside congested service zones or inside Vogel-spiral indoor rings so stationary crowds never collapse onto one pixel.
 - `desired_speed`: normal walking speed (`1.25–1.60 m/s`), increased to `2.20 m/s` during `EMERGENCY_EVACUATION`.
 - `priority`: `0` for standard visitors, `10` for evacuating visitors.
 - `state`: `ARRIVING`, `WAITING`, `QUEUED`, `MOVING`, `SERVICING`, `EXITING`, `EVACUATING`, `COMPLETED`.

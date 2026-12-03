@@ -2,7 +2,7 @@
 
 **Intelligent Crowd Management, Crowd Flow Optimization, and Emergency Evacuation Simulation Platform**
 
-> **Current Project Status:** **Phase 3 — Professional Frontend & Interactive Venue Explorer** is implemented and verified on top of the Phase 1 C++20 DSA engine and Phase 2 C++20 simulation engine + FastAPI backend. The live 2D/3D agent renderers (`StickmanRenderer`, `ParticleRenderer`, `ThreeDRenderer`), directional flow heatmaps, and adaptive congestion-aware routing remain **planned for Phases 4–6**.
+> **Current Project Status:** **Phase 4 — Real-Time Crowd Visualization Engine** is implemented and verified on top of the Phase 1 C++20 DSA engine, Phase 2 C++20 simulation engine + FastAPI backend, and Phase 3 React + TypeScript operational console. Three live visualization modes (**Stickman 2D**, **Particle / Dot 2D**, and **3D Low-Poly Human Simulation**) consume the exact same authoritative C++ state snapshot without resetting sessions. Directional flow heatmaps and adaptive congestion-aware routing remain **planned for Phases 5–6**.
 
 ---
 
@@ -51,13 +51,19 @@ Users will be able to inspect and configure individual venue zones directly on r
 
 ---
 
-## 4. Planned Visualization Modes (Shared Engine & State)
+## 4. Real-Time Visualization Modes (Implemented in Phase 4)
 
-All three planned visualization modes will read from the **same C++20 simulation engine and simulation state**:
+All three visualization modes read exclusively from the **same C++20 simulation engine and `SimulationStateSnapshot`**, using a shared frontend normalization & smooth gait/position interpolation pipeline (`normalizeSimulationState`, `AgentInterpolator`, `ViewportCamera2D`), and support seamless live mode switching without resetting session state, elapsed ticks, or active agents:
 
-1. **Stickman 2D** (HTML Canvas): individual human-shaped agents moving across the floor plan.
-2. **Dot / Particle 2D** (HTML Canvas): high-density particle rendering optimized for large populations.
-3. **3D Human Simulation** (Three.js): original low-poly human-like characters in an isometric or top-down venue with a GTA-inspired overhead camera perspective (built exclusively with original assets).
+1. **Stickman 2D** (`StickmanRenderer`, HTML Canvas 2D): articulated walking stick figures with phase-driven arm/leg stride, directional orientation, head/body/state coloring, pan/zoom camera, and optional `Labels`, `Pathways`, and `Agent IDs` overlays.
+2. **Dot / Particle 2D** (`ParticleRenderer`, HTML Canvas 2D): high-contrast density halos, trajectory motion trails, heading velocity vectors for moving agents, and double-ringed indicators for queued/waiting agents.
+3. **3D Human Simulation** (`ThreeDRenderer`, Three.js WebGL): instanced low-poly articulated humanoids (`MAX_AGENTS = 2500` across 6 `InstancedMesh` layers) inside a procedurally constructed 3D venue with floor, perimeter walls, elevated walkways, entrances, exits, medical booth, stalls, directional lighting/shadows, floor-clamped `OrbitControls`, projected zone labels, and automatic WebGL fallback diagnostics if WebGL is unavailable.
+
+### Verified Phase 4 Previews (Live C++ Engine + FastAPI `:8010` + React `:5173`)
+
+| Stickman 2D | Particle / Dot 2D | 3D Low-Poly (Three.js) |
+|---|---|---|
+| ![Stickman 2D](docs/screenshots/phase4_stickman_2d.png) | ![Particle 2D](docs/screenshots/phase4_particle_2d.png) | ![3D Low-Poly](docs/screenshots/phase4_3d_lowpoly.png) |
 
 ---
 
@@ -77,21 +83,30 @@ All three planned visualization modes will read from the **same C++20 simulation
 | Layer | Technology | Status | Port Policy |
 |---|---|---|---|
 | Core DSA & Simulation Engine | **C++20** + **CMake** + `nlohmann/json` | **Phase 1 DSA & Phase 2 Engine Implemented** | N/A (stdin/stdout JSON Lines) |
-| Backend Communication Layer | **Python FastAPI** + **Pydantic** | **Phase 2 Implemented** | Default **`8010`** (env-configurable, conflict-checked; **never `8000`**) |
+| Backend Communication Layer | **Python FastAPI** + **Pydantic** | **Phase 2 Implemented** (+16 MiB pipe buffer in Phase 4) | Default **`8010`** (env-configurable, conflict-checked; **never `8000`**) |
 | Operational Frontend | **React + TypeScript + Vite** | **Phase 3 Implemented** | Default **`5173`** (`http://127.0.0.1:5173`) |
-| 2D Visualization | **HTML Canvas** (`StickmanRenderer` / `ParticleRenderer` interfaces ready) | Planned (Phase 4) | Served via Frontend |
-| 3D Visualization | **Three.js** (`ThreeDRenderer` interface ready) | Planned (Phase 4) | Served via Frontend |
+| 2D Visualization | **HTML Canvas 2D** (`StickmanRenderer`, `ParticleRenderer`) | **Phase 4 Implemented** | Served via Frontend |
+| 3D Visualization | **Three.js** (`ThreeDRenderer` + `OrbitControls`, `three` + `@types/three`) | **Phase 4 Implemented** | Served via Frontend |
 
 See [docs/architecture.md](docs/architecture.md), [docs/simulation-model.md](docs/simulation-model.md), and [docs/api-contract.md](docs/api-contract.md) for full details.
 
 ---
 
-## 7. Current Phase 1 & Phase 2 Implementation
+## 7. Current Phase 1–4 Implementation
 
 - **Phase 1 Custom DSA (`engine/`):** `Graph`, `CircularQueue<T>`, `MinHeap<T>` / `MaxHeap<T>`, `HashTable<K, V>`, `DynamicArray<T>`, `bfs()`, `dfs()`, and blocked-aware `dijkstra()`.
-- **Phase 2 Simulation Engine (`engine/include/simulation/`, `engine/src/simulation/`):** deterministic discrete-time `SimulationEngine`, `Agent`, `ZoneState` (backed by `CircularQueue<int>`), `PathwayState` (synchronized with `Graph`), 6 validated venue templates, 8 scenarios, versioned `2.0.0` state snapshots, and long-running JSON Lines server `crowdflow_sim_server`.
-- **Phase 2 Python FastAPI Backend (`backend/`):** REST API endpoints, Pydantic validation, per-session `EngineProcessManager` (isolated child processes, stderr draining, timeouts, crash detection, graceful shutdown), CORS for port `5173`, and strict port `8010` enforcement (never `8000`).
-- **Phase 3 Operational Frontend (`frontend/`):** React + TypeScript + Vite command centre with Overview, interactive top-down Venue Explorer (all 6 templates, clickable zones & pathways, contextual drawer), Simulation Studio (full backend lifecycle & config), zone occupancy Heatmaps, Queue Management, Analytics & Reports, Emergency Control, and Phase 4 renderer interface stubs (`StickmanRenderer`, `ParticleRenderer`, `ThreeDRenderer`).
+- **Phase 2 Simulation Engine (`engine/include/simulation/`, `engine/src/simulation/`):** deterministic discrete-time `SimulationEngine`, `Agent`, `ZoneState` (backed by `CircularQueue<int>`), `PathwayState` (synchronized with `Graph`), 6 validated venue templates, 8 scenarios, versioned `2.0.0` state snapshots (extended in Phase 4 with deterministic `x`, `y`, `heading` world positions), and long-running JSON Lines server `crowdflow_sim_server`.
+- **Phase 2 Python FastAPI Backend (`backend/`):** REST API endpoints, Pydantic validation, per-session `EngineProcessManager` (isolated child processes, 16 MiB stdout `StreamReader` limit for high-density snapshots, stderr draining, timeouts, crash detection, graceful shutdown), CORS for port `5173`, and strict port `8010` enforcement (never `8000`).
+- **Phase 3 Operational Frontend (`frontend/`):** React + TypeScript + Vite command centre with Overview, interactive top-down Venue Explorer (all 6 templates, clickable zones & pathways, contextual drawer), Simulation Studio, zone occupancy Heatmaps, Queue Management, Analytics & Reports, and Emergency Control.
+- **Phase 4 Real-Time Visualization Engine (`frontend/src/renderers/`):** `CrowdViewport` integrating live `StickmanRenderer`, `ParticleRenderer`, and WebGL instanced `ThreeDRenderer`, seamless mode switching preserving active sessions/ticks, camera zoom/fit/reset controls, overlay toggles, and smooth 260 ms gait/position interpolation (`AgentInterpolator`).
+
+### Verified High-Density Engine Benchmark (`STADIUM`, FastAPI `:8010` + C++20 Engine)
+
+| Target Population | Active Agents in Snapshot | Mean 1-Tick Step Latency | 10-Tick Step Latency | Mean Snapshot Payload |
+|---:|---:|---:|---:|---:|
+| `100` | `100` | `13.55 ms` (`p95: 15.35 ms`) | `13.81 ms` | `30,926 B` (~`30.2 KiB`) |
+| `500` | `500` | `49.70 ms` (`p95: 60.74 ms`) | `49.73 ms` | `122,233 B` (~`119.4 KiB`) |
+| `1,000` | `1,000` | `88.85 ms` (`p95: 94.91 ms`) | `88.02 ms` | `235,060 B` (~`229.6 KiB`) |
 
 Detailed notes: [docs/dsa-design.md](docs/dsa-design.md), [docs/simulation-model.md](docs/simulation-model.md), [docs/api-contract.md](docs/api-contract.md), and [docs/development-roadmap.md](docs/development-roadmap.md).
 

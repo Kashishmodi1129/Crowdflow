@@ -62,6 +62,9 @@ json serializeSnapshot(const SimulationStateSnapshot& s) {
             {"pathway_to", a.pathway_to},
             {"movement_progress", a.movement_progress},
             {"priority", a.priority},
+            {"x", a.x},
+            {"y", a.y},
+            {"heading", a.heading},
         });
     }
 

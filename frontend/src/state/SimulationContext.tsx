@@ -55,6 +55,7 @@ export interface SimulationContextValue {
   simulationBusy: boolean;
   autoStepping: boolean;
   setAutoStepping: (running: boolean) => void;
+  setPlaybackSpeed: (speed: number) => void;
 
   createAndSelectSimulation: (payload: CreateSimulationPayload) => Promise<boolean>;
   startActiveSimulation: () => Promise<void>;
@@ -467,6 +468,12 @@ export const SimulationProvider: React.FC<{
     }
   }, [activeSession, appendLog, client, handleError]);
 
+  const setPlaybackSpeed = useCallback((speed: number) => {
+    const safeSpeed = Math.max(0.5, Math.min(100, speed));
+    setConfigDraft((prev) => ({ ...prev, simulation_speed: safeSpeed }));
+    setActiveSession((prev) => (prev ? { ...prev, simulation_speed: safeSpeed } : null));
+  }, []);
+
   // Controlled playback interval when autoStepping is enabled.
   useEffect(() => {
     if (!autoStepping || !activeSession || activeSnapshot?.simulation_status !== 'RUNNING') {
@@ -507,6 +514,7 @@ export const SimulationProvider: React.FC<{
     simulationBusy,
     autoStepping,
     setAutoStepping,
+    setPlaybackSpeed,
     createAndSelectSimulation,
     startActiveSimulation,
     pauseActiveSimulation,

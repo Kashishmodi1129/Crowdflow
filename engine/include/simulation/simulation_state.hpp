@@ -22,6 +22,9 @@ struct AgentSnapshot {
     int pathway_to = -1;
     double movement_progress = 0.0;
     int priority = 0;
+    double x = 0.0;
+    double y = 0.0;
+    double heading = 0.0; // Radians in [ -pi, pi ], 0 = +X.
 };
 
 struct ZoneSnapshot {

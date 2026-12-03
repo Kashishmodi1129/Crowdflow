@@ -37,6 +37,11 @@ void testProtocolLifecycleAndSnapshots() {
         R"({"command":"step","simulation_id":"sim-p2","params":{"ticks":15}})", should_exit));
     CF_ASSERT_TRUE(step_j["ok"].get<bool>());
     CF_ASSERT_EQ(step_j["data"]["elapsed_ticks"].get<int>(), 15);
+    CF_ASSERT_TRUE(step_j["data"]["agents"].size() > 0);
+    const json& first_agent = step_j["data"]["agents"][0];
+    CF_ASSERT_TRUE(first_agent.contains("x") && first_agent["x"].is_number());
+    CF_ASSERT_TRUE(first_agent.contains("y") && first_agent["y"].is_number());
+    CF_ASSERT_TRUE(first_agent.contains("heading") && first_agent["heading"].is_number());
 
     const json results_j = json::parse(handler.handleLine(
         R"({"command":"results","simulation_id":"sim-p2"})", should_exit));

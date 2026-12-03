@@ -102,6 +102,9 @@ export interface AgentSnapshot {
   pathway_to: number;
   movement_progress: number;
   priority: number;
+  x?: number;
+  y?: number;
+  heading?: number;
 }
 
 export interface ZoneSnapshot {
