@@ -2,7 +2,7 @@
 
 **Intelligent Crowd Management, Crowd Flow Optimization, and Emergency Evacuation Simulation Platform**
 
-> **Current Project Status:** **Phase 1 — Foundation and Custom DSA Engine** is implemented and verified. All backend APIs, frontend UI, simulation loop, heatmaps, adaptive congestion-aware routing, and 2D/3D renderers described below are **planned for Phases 2–6** and are explicitly marked as such.
+> **Current Project Status:** **Phase 2 — Simulation Engine and FastAPI Backend** is implemented and verified on top of Phase 1's custom DSA engine. The React/TypeScript/Vite frontend UI, 2D/3D visualization modes, dynamic heatmaps, and Phase 5 adaptive congestion-aware routing remain **planned for Phases 3–6**.
 
 ---
 
@@ -14,14 +14,14 @@ High-density venues routinely face bottlenecks, queue spillovers, sudden surges,
 
 ---
 
-## 2. Supported Venue & Event Templates (Planned)
+## 2. Supported Venue & Event Templates (Engine Implemented; UI Planned in Phase 3)
 
-- **Stadiums and sports arenas**
-- **College festivals and campus events**
-- **Music concerts and live performances**
-- **Religious gatherings and processions**
-- **Exhibitions and convention centres**
-- **Large public gatherings and temporary event venues**
+- **Stadiums and sports arenas** (`STADIUM`)
+- **College festivals and campus events** (`COLLEGE_FEST`)
+- **Music concerts and live performances** (`CONCERT`)
+- **Religious gatherings and processions** (`RELIGIOUS_GATHERING`)
+- **Exhibitions and convention centres** (`EXHIBITION_CONVENTION`)
+- **Large public gatherings and temporary event venues** (`LARGE_PUBLIC_EVENT`)
 
 ### Planned Clickable Venue Locations
 
@@ -38,16 +38,16 @@ Users will be able to inspect and configure individual venue zones directly on r
 
 ---
 
-## 3. Planned Simulation Scenarios
+## 3. Simulation Scenarios (Engine Implemented; UI Controls Planned in Phase 3)
 
-- **Normal Crowd** — baseline steady-state arrival and service balance
-- **Peak Hour Rush** — elevated arrival rates across entry gates and service booths
-- **Queue Overload** — service bottlenecks exceeding counter/stall throughput
-- **Stall Closure & Visitor Redistribution** — closing active stalls and rerouting visitors
-- **Sudden Crowd Surge** — localized arrival spikes near high-interest zones
-- **Blocked Pathway** — corridor closures forcing route recalculation
-- **Emergency Evacuation** — rapid egress routing toward open emergency exits
-- **Custom Scenario** — user-configured population, arrival rate, service rate, duration, and random seed
+- **Normal Crowd** (`NORMAL_CROWD`) — baseline steady-state arrival and service balance
+- **Peak Hour Rush** (`PEAK_HOUR_RUSH`) — elevated arrival rates across entry gates and service booths
+- **Queue Overload** (`QUEUE_OVERLOAD`) — arrival rates exceeding service throughput
+- **Stall Closure & Visitor Redistribution** (`STALL_CLOSURE`) — closing selected service zones and redirecting visitors
+- **Sudden Crowd Surge** (`SUDDEN_CROWD_SURGE`) — localized arrival spikes near chosen zones
+- **Blocked Pathway** (`BLOCKED_PATHWAY`) — corridor closures forcing Dijkstra route recalculation
+- **Emergency Evacuation** (`EMERGENCY_EVACUATION`) — priority egress routing toward open emergency exits
+- **Custom Scenario** (`CUSTOM`) — user-configured population, arrival rate, service rate, duration, and random seed
 
 ---
 
@@ -76,51 +76,55 @@ All three planned visualization modes will read from the **same C++20 simulation
 
 | Layer | Technology | Status | Port Policy |
 |---|---|---|---|
-| Core DSA & Simulation Engine | **C++20** + **CMake** | **Phase 1 DSA Implemented** (simulation engine in Phase 2) | N/A |
-| Backend Communication Layer | **Python FastAPI** | Planned (Phase 2) | Preferred **`8010`** (env-configurable, conflict-checked; **never `8000`**) |
+| Core DSA & Simulation Engine | **C++20** + **CMake** + `nlohmann/json` | **Phase 1 DSA & Phase 2 Engine Implemented** | N/A (stdin/stdout JSON Lines) |
+| Backend Communication Layer | **Python FastAPI** + **Pydantic** | **Phase 2 Implemented** | Default **`8010`** (env-configurable, conflict-checked; **never `8000`**) |
 | Operational Frontend | **React + TypeScript + Vite** | Planned (Phase 3) | Preferred **`5173`** (configurable if occupied) |
 | 2D Visualization | **HTML Canvas** | Planned (Phase 4) | Served via Frontend |
 | 3D Visualization | **Three.js** | Planned (Phase 4) | Served via Frontend |
 
-See [docs/architecture.md](docs/architecture.md) for the end-to-end `React -> FastAPI -> C++ Engine -> Simulation State` design.
+See [docs/architecture.md](docs/architecture.md), [docs/simulation-model.md](docs/simulation-model.md), and [docs/api-contract.md](docs/api-contract.md) for full details.
 
 ---
 
-## 7. Current Phase 1 Implementation
+## 7. Current Phase 1 & Phase 2 Implementation
 
-Phase 1 delivers the foundational repository layout and a STL-container-free **C++20 custom DSA engine** in `engine/`:
+- **Phase 1 Custom DSA (`engine/`):** `Graph`, `CircularQueue<T>`, `MinHeap<T>` / `MaxHeap<T>`, `HashTable<K, V>`, `DynamicArray<T>`, `bfs()`, `dfs()`, and blocked-aware `dijkstra()`.
+- **Phase 2 Simulation Engine (`engine/include/simulation/`, `engine/src/simulation/`):** deterministic discrete-time `SimulationEngine`, `Agent`, `ZoneState` (backed by `CircularQueue<int>`), `PathwayState` (synchronized with `Graph`), 6 validated venue templates, 8 scenarios, versioned `2.0.0` state snapshots, and long-running JSON Lines server `crowdflow_sim_server`.
+- **Phase 2 Python FastAPI Backend (`backend/`):** REST API endpoints, Pydantic validation, per-session `EngineProcessManager` (isolated child processes, stderr draining, timeouts, crash detection, graceful shutdown), CORS for port `5173`, and strict port `8010` enforcement (never `8000`).
 
-- **Custom Graph** (`engine/include/graph/graph.hpp`, `engine/src/graph/graph.cpp`): manually managed slot array + singly-linked adjacency lists + free-list reuse + custom hash-table ID lookup; supports directed and undirected edges, edge distance/capacity/load/blocked status, duplicate prevention, updates, vertex/edge deletion, invalid-vertex checks, and disconnected graphs.
-- **Custom Circular Queue** (`engine/include/queue/circular_queue.hpp`, `engine/src/queue/circular_queue.cpp`): array-based circular FIFO queue supporting bounded overflow checks, wraparound, and safe resizing.
-- **Custom Binary Heaps** (`engine/include/heap/binary_heap.hpp`, `engine/src/heap/binary_heap.cpp`): manually managed array-backed `MinHeap` and `MaxHeap` supporting `insert`, `peek`, `extract`, $O(n)$ bottom-up `heapify`, and duplicate priorities.
-- **Custom Hash Table** (`engine/include/hash_table/hash_table.hpp`, `engine/src/hash_table/hash_table.cpp`): open-addressed hash table with linear probing, tombstones, load-factor and effective-load-factor tracking, and automatic rehashing.
-- **Graph Algorithms** (`engine/include/algorithms/graph_algorithms.hpp`, `engine/src/algorithms/graph_algorithms.cpp`): `bfs`, `dfs`, and `dijkstra` (respecting blocked edges and returning both path and total cost).
-- **Automated Tests & Demo**: `engine/tests/` and `engine/examples/phase1_demo.cpp`.
-
-Detailed complexity and design notes are in [docs/dsa-design.md](docs/dsa-design.md) and [docs/development-roadmap.md](docs/development-roadmap.md).
+Detailed notes: [docs/dsa-design.md](docs/dsa-design.md), [docs/simulation-model.md](docs/simulation-model.md), [docs/api-contract.md](docs/api-contract.md), and [docs/development-roadmap.md](docs/development-roadmap.md).
 
 ---
 
-## 8. Build and Test Instructions (Phase 1)
+## 8. Build, Test, and Run Instructions (Phase 1 & Phase 2)
 
 From the repository root (`Crowdflow/`):
+
+```bash
+# Build C++ engine and run all C++ & Python integration tests
+./scripts/test_all.sh
+
+# Run the Phase 2 C++ simulation demo and FastAPI integration smoke check
+./scripts/run_integration_demo.sh
+
+# Start the FastAPI backend on http://127.0.0.1:8010 (never port 8000)
+./scripts/run_backend.sh
+```
+
+Direct CMake commands:
 
 ```bash
 cmake -S engine -B engine/build
 cmake --build engine/build
 ctest --test-dir engine/build --output-on-failure
-```
-
-To run the Phase 1 demo executable:
-
-```bash
 ./engine/build/crowdflow_phase1_demo
+./engine/build/crowdflow_phase2_demo
 ```
 
 To build with AddressSanitizer and UndefinedBehaviorSanitizer:
 
 ```bash
-cmake -S engine -B engine/build-asan -DCROWDFLOW_ENABLE_SANITIZERS=ON
-cmake --build engine/build-asan
-ctest --test-dir engine/build-asan --output-on-failure
+cmake -S engine -B engine/build -DCROWDFLOW_ENABLE_SANITIZERS=ON
+cmake --build engine/build
+ctest --test-dir engine/build --output-on-failure
 ```

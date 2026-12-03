@@ -27,8 +27,8 @@ Crowdflow addresses crowd-management planning, bottleneck analysis, and emergenc
 | Repository structure, CMake build, documentation | **Implemented (Phase 1)** |
 | Custom Graph, Circular Queue, Min/Max Heap, Hash Table | **Implemented (Phase 1)** |
 | BFS, DFS, and blocked-aware Dijkstra shortest path | **Implemented (Phase 1)** |
-| Discrete-time/agent crowd simulation engine | Planned (Phase 2) |
-| Python FastAPI service (port 8010) | Planned (Phase 2) |
+| Discrete-time/agent crowd simulation engine & 6 templates | **Implemented (Phase 2)** |
+| Python FastAPI service (port 8010) & JSON Lines bridge | **Implemented (Phase 2)** |
 | React + TypeScript + Vite operational UI (port 5173) | Planned (Phase 3) |
 | Stickman 2D, Dot/Particle 2D, 3D Human modes | Planned (Phase 4) |
 | Occupancy/flow heatmaps & adaptive congestion routing | Planned (Phase 5) |

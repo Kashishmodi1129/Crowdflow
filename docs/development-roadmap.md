@@ -17,11 +17,12 @@ Crowdflow is developed incrementally across six phases. Each phase builds on ver
 
 ---
 
-## Phase 2 — Simulation Engine and FastAPI (**Planned**)
+## Phase 2 — Simulation Engine and FastAPI (**Implemented**)
 
-- Implement the C++20 crowd simulation state machine, agent lifecycle, arrival/service rate models, queue dynamics at stalls/counters/gates, and scenario presets (Normal, Peak Hour, Queue Overload, Stall Closure, Sudden Surge, Blocked Pathway, Emergency Evacuation, Custom).
-- Build the Python **FastAPI** backend service bridging the C++20 engine and web clients.
-- Bind backend to port **`8010`** by default (never `8000`) with environment-variable configuration and port-conflict detection.
+- Implemented the deterministic C++20 crowd simulation engine (`SimulationEngine`, `Agent`, `ZoneState`, `PathwayState`), six validated venue templates, and all eight scenario modes using Phase 1 DSA and baseline Dijkstra routing.
+- Implemented `crowdflow_sim_server` using a JSON Lines protocol over `stdin`/`stdout` with `nlohmann/json` (`v3.11.3`).
+- Built the Python **FastAPI** backend service in `backend/` with Pydantic validation, isolated per-session `EngineProcessManager`, and strict port `8010` configuration (never `8000`).
+- Verified with C++ unit tests, Python unit tests, and real C++ -> FastAPI integration tests.
 
 ---
 
