@@ -5,33 +5,33 @@
 Crowdflow separates high-performance graph/simulation logic from API transport and visual rendering:
 
 ```text
-React + TypeScript + Vite UI (Port 5173 — Phases 3 & 4 Implemented)
-  ├── Operational Controls & Contextual Venue Explorer
+React + TypeScript + Vite UI (Port 5173 — Phases 3, 4 & 5 Implemented)
+  ├── Operational Controls, Venue Explorer, Routing, Heatmaps, Queues, Analytics & Emergency Control
   ├── Shared Simulation State Store (SimulationContext)
-  └── Phase 4 Visualization Pipeline (CrowdViewport -> Normalizer + AgentInterpolator)
-        ├── StickmanRenderer  (Canvas 2D articulated stick figures)
-        ├── ParticleRenderer  (Canvas 2D high-density particles & vectors)
-        └── ThreeDRenderer    (Three.js WebGL instanced 3D low-poly humans)
+  └── Phase 4/5 Visualization Pipeline (CrowdViewport -> Normalizer + AgentInterpolator)
+        ├── StickmanRenderer  (Canvas 2D stick figures + live heatmap/pathway status layers)
+        ├── ParticleRenderer  (Canvas 2D particles & trails + live heatmap/pathway status layers)
+        └── ThreeDRenderer    (Three.js WebGL 3D humans + floor thermal tiles & barriers)
           │
           ▼  REST / JSON over HTTP
-Python FastAPI Service (Port 8010; never 8000 — Implemented Phase 2)
-  ├── Scenario & Venue Template Validation (Pydantic)
+Python FastAPI Service (Port 8010; never 8000 — Phases 2 & 5 Implemented)
+  ├── Scenario, Venue, Pathway, Queue, Threshold & Emergency Validation (Pydantic)
   ├── Port Conflict Detection & Env Configuration
   └── EngineProcessManager (Per-Session Async Lock + 16 MiB Pipe Buffer + JSON Lines)
           │
           ▼  JSON Lines over stdin/stdout
-C++20 Simulation & DSA Engine (`crowdflow_sim_server`)
-  ├── Phase 1 (Implemented): Graph, CircularQueue, MinHeap/MaxHeap, HashTable, BFS/DFS/Dijkstra
-  ├── Phase 2 (Implemented): Agent/Queue Simulation Loop, 6 Venue Templates, 8 Scenarios, State Snapshots (+ x, y, heading in Phase 4)
-  └── Phase 5 (Planned): Adaptive Congestion-Aware Routing & Evacuation Solver
+C++20 Simulation, Intelligence & DSA Engine (`crowdflow_sim_server`)
+  ├── Phase 1 (Implemented): Graph, CircularQueue, MinHeap/MaxHeap, HashTable, BFS/DFS/Dijkstra + dijkstraWeighted
+  ├── Phase 2 (Implemented): Agent/Queue Simulation Loop, 6 Venue Templates, 8 Scenarios, State Snapshots
+  └── Phase 5 (Implemented): Density Engine, Congestion Alerts, Adaptive Cost Routing, Queue Opt & Multi-Exit Evacuation
 ```
 
-## 2. Phase 1, 2, 3 & 4 Engine & Visualization Architecture (Implemented)
+## 2. Engine, Intelligence & Visualization Architecture (Implemented)
 
-- **Phase 1 DSA Core (`crowdflow::dsa`):** `DynamicArray<T>`, `HashTable<K, V>`, `Graph`, `CircularQueue<T>`, `BinaryHeap<T>` (`MinHeap`, `MaxHeap`), `bfs`, `dfs`, and `dijkstra`.
-- **Phase 2 Simulation Engine (`crowdflow::sim`):** `SimulationEngine`, `Agent`, `ZoneState`, `PathwayState`, `VenueTopology` builders/validators, `SimulationConfig`, `SimulationStateSnapshot` (`schema_version: "2.0.0"`), and `SimulationProtocolHandler` (`crowdflow_sim_server`).
-- **Phase 2 FastAPI Backend (`backend/app/`):** `EngineProcessManager` spawns one isolated `crowdflow_sim_server` child process per `simulation_id` with a `16 MiB` asyncio `StreamReader` limit for high-density snapshots (`500–1,000+` active agents), drains `stderr`, enforces timeouts and per-session `asyncio.Lock` serialization, and cleans up processes on shutdown.
-- **Phase 4 Renderer Pipeline (`frontend/src/renderers/`):** `normalizeSimulationState` reconciles authoritative C++ agent coordinates (`x`, `y`, `heading` — with deterministic fallback projection if omitted), `AgentInterpolator` applies 260 ms ease-out smoothing, gait stride phase, and 6-point trail history, and `CrowdViewport` mounts the active renderer while preserving simulation session, tick count, and topology across live mode switches.
+- **Phase 1 DSA Core (`crowdflow::dsa`):** `DynamicArray<T>`, `HashTable<K, V>`, `Graph`, `CircularQueue<T>`, `BinaryHeap<T>` (`MinHeap`, `MaxHeap`), `bfs`, `dfs`, `dijkstra`, and dynamic `dijkstraWeighted`.
+- **Phase 2 & 5 Simulation & Intelligence Engine (`crowdflow::sim`):** `SimulationEngine` + `simulation_intelligence.cpp` compute $O(A)$ coordinate-space spatial density grids, persistence/cooldown/hysteresis congestion alerts, composite route-cost weighting, manual & emergency pathway blocking, confirmed queue optimizations, and balanced multi-exit evacuation allocation with stranded-agent tracking.
+- **Phase 2 & 5 FastAPI Backend (`backend/app/`):** `EngineProcessManager` spawns one isolated `crowdflow_sim_server` process per `simulation_id` (`16 MiB` `StreamReader` limit supporting up to `2,000+` active agents per snapshot) and orchestrates all intelligence/control REST endpoints while keeping C++ authoritative.
+- **Phase 4 & 5 Renderer Pipeline (`frontend/src/renderers/`):** `normalizeSimulationState`, `AgentInterpolator`, and `CrowdViewport` render all three live views from the same snapshot, adding toggleable thermal density overlays and 4-state pathway distinction (`OPEN`, `CONGESTED`, `BLOCKED`, `EMERGENCY_ONLY`).
 
 ## 3. Shared Simulation State Principle (Implemented End-to-End)
 

@@ -2,7 +2,7 @@
 
 **Intelligent Crowd Management, Crowd Flow Optimization, and Emergency Evacuation Simulation Platform**
 
-> **Current Project Status:** **Phase 4 — Real-Time Crowd Visualization Engine** is implemented and verified on top of the Phase 1 C++20 DSA engine, Phase 2 C++20 simulation engine + FastAPI backend, and Phase 3 React + TypeScript operational console. Three live visualization modes (**Stickman 2D**, **Particle / Dot 2D**, and **3D Low-Poly Human Simulation**) consume the exact same authoritative C++ state snapshot without resetting sessions. Directional flow heatmaps and adaptive congestion-aware routing remain **planned for Phases 5–6**.
+> **Current Project Status:** **Phase 5 — Intelligent Crowd Management, Adaptive Routing & Emergency Evacuation** is implemented and verified on top of Phases 1–4. Crowdflow now computes authoritative real-time density heatmaps, persistence-filtered congestion alerts, dynamic weighted-Dijkstra rerouting, blocked-pathway obstruction recovery, queue monitoring & confirmed service-point redistribution, and balanced multi-exit emergency evacuation analytics. Large-scale research evaluation & final submission packaging remain **planned for Phase 6**.
 
 ---
 
@@ -67,14 +67,20 @@ All three visualization modes read exclusively from the **same C++20 simulation 
 
 ---
 
-## 5. Planned Heatmaps, Adaptive Routing & Analytics
+## 5. Intelligent Crowd Management, Routing & Emergency Evacuation (Implemented in Phase 5)
 
-- **Dynamic Occupancy Heatmap**: green / yellow / orange / red zone saturation overlay.
-- **Directional Flow Heatmap**: corridor throughput and directional crowd movement vectors.
-- **Live Telemetry**: real-time occupancy, total crowd count, queue lengths, and wait times.
-- **Congestion Detection & Queue Optimization**: automated bottleneck alerts and service-rate insights.
-- **Adaptive Congestion-Aware Routing (Phase 5)**: dynamic rerouting accounting for pathway load, capacity, and blocked exits during normal flow and emergency evacuation.
-- **Scenario Comparisons**: side-by-side metrics across baseline, peak, and evacuation runs.
+- **Real-Time Density Heatmaps:** Central configurable thresholds (`Normal`, `Elevated`, `High`, `Critical`), $O(A)$ coordinate-space spatial grid aggregation rendered live across Stickman 2D, Particle 2D, and Three.js 3D viewports, and honest separation of zone occupancy % from unavailable zone physical $m^2$ areas.
+- **Congestion Detection Engine:** Persistence-, cooldown-, and hysteresis-filtered alerts across zones and pathways (`OVER_CAPACITY`, `QUEUE_SPILLOVER`, `HIGH_DENSITY`, `ENTRANCE_EXIT_BOTTLENECK`, `PATHWAY_BOTTLENECK`, `IMBALANCED_FLOW`, `STATIONARY_ACCUMULATION`) with human-readable explanations.
+- **Adaptive Congestion-Aware Routing:** Custom C++ weighted Dijkstra (`dijkstraWeighted` using `MinHeap` and `HashTable`) with `route_cost = distance_cost + congestion_penalty + capacity_penalty + safety_penalty`, 12% hysteresis improvement gate, and 4-tick anti-oscillation cooldown.
+- **Blocked Pathway Detection & Controls:** Live block/unblock and emergency-only corridor controls in **Routing & Pathways** and **Venue Explorer** that reroute affected visitors and track any isolated/stranded agents.
+- **Queue Monitoring & Optimization:** Queue length, arrival/service rates, estimated wait time, growth rate, overflows, corridor interference, operator-confirmed redirection/throttling actions, and explicit advisory-only counter notices.
+- **Emergency Evacuation & Analytics:** Triggerable emergency workflows (`FIRE_HAZARD`, `CROWD_SURGE`, `CRITICAL_OVERCROWDING`, `BLOCKED_PRIMARY_EXIT`, `MULTIPLE_BLOCKED_PATHWAYS`, `CUSTOM`), balanced multi-exit demand splitting, unreachable/stranded reporting, and structured evacuation reports clearly labeled as simulation decision-support models.
+
+### Verified Phase 5 Interfaces (Live C++ Engine + FastAPI `:8010` + React `:5173`)
+
+| Heatmaps & Congestion Alerts | Adaptive Routing & Corridors | Queue Optimization | Emergency Evacuation & Report |
+|---|---|---|---|
+| ![Heatmaps](docs/screenshots/phase5_heatmap.png) | ![Routing](docs/screenshots/phase5_routing.png) | ![Queues](docs/screenshots/phase5_queues.png) | ![Emergency](docs/screenshots/phase5_emergency.png) |
 
 ---
 
@@ -92,21 +98,27 @@ See [docs/architecture.md](docs/architecture.md), [docs/simulation-model.md](doc
 
 ---
 
-## 7. Current Phase 1–4 Implementation
+## 7. Current Phase 1–5 Implementation
 
-- **Phase 1 Custom DSA (`engine/`):** `Graph`, `CircularQueue<T>`, `MinHeap<T>` / `MaxHeap<T>`, `HashTable<K, V>`, `DynamicArray<T>`, `bfs()`, `dfs()`, and blocked-aware `dijkstra()`.
-- **Phase 2 Simulation Engine (`engine/include/simulation/`, `engine/src/simulation/`):** deterministic discrete-time `SimulationEngine`, `Agent`, `ZoneState` (backed by `CircularQueue<int>`), `PathwayState` (synchronized with `Graph`), 6 validated venue templates, 8 scenarios, versioned `2.0.0` state snapshots (extended in Phase 4 with deterministic `x`, `y`, `heading` world positions), and long-running JSON Lines server `crowdflow_sim_server`.
-- **Phase 2 Python FastAPI Backend (`backend/`):** REST API endpoints, Pydantic validation, per-session `EngineProcessManager` (isolated child processes, 16 MiB stdout `StreamReader` limit for high-density snapshots, stderr draining, timeouts, crash detection, graceful shutdown), CORS for port `5173`, and strict port `8010` enforcement (never `8000`).
-- **Phase 3 Operational Frontend (`frontend/`):** React + TypeScript + Vite command centre with Overview, interactive top-down Venue Explorer (all 6 templates, clickable zones & pathways, contextual drawer), Simulation Studio, zone occupancy Heatmaps, Queue Management, Analytics & Reports, and Emergency Control.
-- **Phase 4 Real-Time Visualization Engine (`frontend/src/renderers/`):** `CrowdViewport` integrating live `StickmanRenderer`, `ParticleRenderer`, and WebGL instanced `ThreeDRenderer`, seamless mode switching preserving active sessions/ticks, camera zoom/fit/reset controls, overlay toggles, and smooth 260 ms gait/position interpolation (`AgentInterpolator`).
+- **Phase 1 Custom DSA (`engine/`):** `Graph`, `CircularQueue<T>`, `MinHeap<T>` / `MaxHeap<T>`, `HashTable<K, V>`, `DynamicArray<T>`, `bfs()`, `dfs()`, `dijkstra()`, and Phase 5 dynamic `dijkstraWeighted()`.
+- **Phase 2 & 5 Simulation Engine (`engine/include/simulation/`, `engine/src/simulation/`):** deterministic discrete-time `SimulationEngine`, `Agent`, `ZoneState`, `PathwayState`, 6 venue templates, 8 scenarios, versioned `2.0.0` snapshots extended with `intelligence` (density grid, zone analytics, congestion alerts, routing decisions, queue recommendations, and multi-exit emergency evacuation state), in [simulation_engine.cpp](engine/src/simulation/simulation_engine.cpp) and [simulation_intelligence.cpp](engine/src/simulation/simulation_intelligence.cpp).
+- **Phase 2 & 5 FastAPI Backend (`backend/`):** REST API endpoints (`/heatmap`, `/congestion`, `/routing`, `/pathways/block`, `/queues`, `/queues/recommendations/apply`, `/emergency/*`, `/intelligence/thresholds`), Pydantic validation, per-session `EngineProcessManager` (16 MiB stdout `StreamReader` limit), CORS for port `5173`, and port `8010` enforcement (never `8000`).
+- **Phase 3–5 Operational Frontend & Visualization (`frontend/`):** Interactive Venue Explorer (with live pathway block/unblock), Simulation Studio (`StickmanRenderer`, `ParticleRenderer`, `ThreeDRenderer` with live thermal heatmap & 4-state pathway overlays), **Heatmaps**, **Routing & Pathways**, **Queue Management**, **Analytics & Reports**, and **Emergency Control**.
 
 ### Verified High-Density Engine Benchmark (`STADIUM`, FastAPI `:8010` + C++20 Engine)
 
-| Target Population | Active Agents in Snapshot | Mean 1-Tick Step Latency | 10-Tick Step Latency | Mean Snapshot Payload |
-|---:|---:|---:|---:|---:|
-| `100` | `100` | `13.55 ms` (`p95: 15.35 ms`) | `13.81 ms` | `30,926 B` (~`30.2 KiB`) |
-| `500` | `500` | `49.70 ms` (`p95: 60.74 ms`) | `49.73 ms` | `122,233 B` (~`119.4 KiB`) |
-| `1,000` | `1,000` | `88.85 ms` (`p95: 94.91 ms`) | `88.02 ms` | `235,060 B` (~`229.6 KiB`) |
+| Target Population | Active Agents | Step 1t Mean (`p95`) | Snapshot Bytes | `/heatmap` Latency | `/routing/recalculate` | `/emergency/trigger` | `/emergency/report` |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| `100` | `100` | `29.16 ms` (`40.51 ms`) | `53,261 B` | `21.53 ms` | `32.22 ms` | `179.83 ms` | `4.88 ms` (`2,585 B`) |
+| `500` | `500` | `96.28 ms` (`139.38 ms`) | `149,320 B` | `55.01 ms` | `73.82 ms` | `90.44 ms` | `5.49 ms` (`2,600 B`) |
+| `1,000` | `1,000` | `103.06 ms` (`131.71 ms`) | `269,828 B` | `133.41 ms` | `107.75 ms` | `151.66 ms` | `6.47 ms` (`2,617 B`) |
+| `2,000` | `2,000` | `241.65 ms` (`270.42 ms`) | `502,787 B` | `175.91 ms` | `220.86 ms` | `206.86 ms` | `6.37 ms` (`5,286 B`) |
+
+### Known Limitations
+
+- Venue templates specify zone `(x, y)` coordinates and maximum crowd capacity (`max_capacity`) rather than zone floor geometry in $m^2$; physical persons/$m^2$ per zone is therefore reported as **Unavailable** while coordinate-space grid cells report modeled cell density clearly.
+- Counter staffing adjustments remain **Advisory Only** unless operator-configured `service_rate` overrides are chosen at creation, avoiding fabricated extra booths.
+- `EMERGENCY_EVACUATION` and emergency reports are **simulation decision-support models** assuming deterministic ticks and template capacities; they are not real-world safety certifications.
 
 Detailed notes: [docs/dsa-design.md](docs/dsa-design.md), [docs/simulation-model.md](docs/simulation-model.md), [docs/api-contract.md](docs/api-contract.md), and [docs/development-roadmap.md](docs/development-roadmap.md).
 

@@ -49,6 +49,289 @@ json serializeZones(const dsa::DynamicArray<ZoneSnapshot>& zones) {
     return arr;
 }
 
+json serializePathways(const dsa::DynamicArray<PathwayState>& pathways) {
+    json pathways_arr = json::array();
+    for (std::size_t i = 0; i < pathways.size(); ++i) {
+        const PathwayState& p = pathways[i];
+        pathways_arr.push_back(json{
+            {"from", p.from},
+            {"to", p.to},
+            {"distance", p.distance},
+            {"capacity", p.capacity},
+            {"current_load", p.current_load},
+            {"load_ratio", p.load_ratio},
+            {"blocked", p.blocked},
+            {"emergency_only", p.emergency_only},
+            {"status", p.status},
+        });
+    }
+    return pathways_arr;
+}
+
+json serializeZoneAnalyticsArray(const dsa::DynamicArray<ZoneAnalyticsSnapshot>& items) {
+    json arr = json::array();
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        const ZoneAnalyticsSnapshot& z = items[i];
+        arr.push_back(json{
+            {"zone_id", z.zone_id},
+            {"name", z.name},
+            {"zone_type", z.zone_type},
+            {"current_population", z.current_population},
+            {"max_capacity", z.max_capacity},
+            {"occupancy_pct", z.occupancy_pct},
+            {"density_available", z.density_available},
+            {"density_per_sqm", z.density_available ? json(z.density_per_sqm) : json(nullptr)},
+            {"average_speed_mps", z.average_speed_mps},
+            {"inflow_rate_per_min", z.inflow_rate_per_min},
+            {"outflow_rate_per_min", z.outflow_rate_per_min},
+            {"queue_length", z.queue_length},
+            {"queue_capacity", z.queue_capacity},
+            {"estimated_wait_time_s", z.estimated_wait_time_s >= 0.0 ? json(z.estimated_wait_time_s) : json(nullptr)},
+            {"queue_growth_rate_per_min", z.queue_growth_rate_per_min},
+            {"queue_overflow_count", z.queue_overflow_count},
+            {"congestion_score", z.congestion_score},
+            {"time_above_warning_s", z.time_above_warning_s},
+            {"density_level", z.density_level},
+            {"hazardous", z.hazardous},
+            {"arrivals_restricted", z.arrivals_restricted},
+            {"nearby_pathway_interference", z.nearby_pathway_interference},
+        });
+    }
+    return arr;
+}
+
+json serializeIntArray(const dsa::DynamicArray<int>& arr_in) {
+    json arr = json::array();
+    for (std::size_t i = 0; i < arr_in.size(); ++i) {
+        arr.push_back(arr_in[i]);
+    }
+    return arr;
+}
+
+json serializeEmergency(const EmergencyStateSnapshot& e) {
+    return json{
+        {"triggered", e.triggered},
+        {"active", e.active},
+        {"paused", e.paused},
+        {"emergency_type", e.emergency_type},
+        {"affected_zone_id", e.affected_zone_id >= 0 ? json(e.affected_zone_id) : json(nullptr)},
+        {"affected_zone_name", e.affected_zone_name},
+        {"trigger_time", e.trigger_time},
+        {"trigger_tick", e.trigger_tick},
+        {"hazardous_zone_ids", serializeIntArray(e.hazardous_zone_ids)},
+        {"blocked_exit_ids", serializeIntArray(e.blocked_exit_ids)},
+        {"stranded_agents", e.stranded_agents},
+        {"stranded_agent_ids", serializeIntArray(e.stranded_agent_ids)},
+        {"route_changes_count", e.route_changes_count},
+    };
+}
+
+json serializeIntelligence(const IntelligenceSnapshot& intel) {
+    json grid_arr = json::array();
+    for (std::size_t i = 0; i < intel.density_grid.size(); ++i) {
+        const SpatialDensityCell& c = intel.density_grid[i];
+        grid_arr.push_back(json{
+            {"col", c.col},
+            {"row", c.row},
+            {"x", c.x},
+            {"y", c.y},
+            {"width_m", c.width_m},
+            {"height_m", c.height_m},
+            {"agent_count", c.agent_count},
+            {"avg_speed_mps", c.avg_speed_mps},
+            {"modeled_density_per_sqm", c.modeled_density_per_sqm},
+            {"intensity", c.intensity},
+            {"level", c.level},
+        });
+    }
+
+    json trends_arr = json::array();
+    for (std::size_t i = 0; i < intel.density_trends.size(); ++i) {
+        const DensityTrendSample& t = intel.density_trends[i];
+        trends_arr.push_back(json{
+            {"tick", t.tick},
+            {"simulation_time", t.simulation_time},
+            {"peak_occupancy_pct", t.peak_occupancy_pct},
+            {"mean_occupancy_pct", t.mean_occupancy_pct},
+            {"active_agents", t.active_agents},
+            {"total_waiting", t.total_waiting},
+            {"highest_density_zone_id", t.highest_density_zone_id},
+            {"highest_density_zone_name", t.highest_density_zone_name},
+        });
+    }
+
+    json events_arr = json::array();
+    for (std::size_t i = 0; i < intel.congestion_events.size(); ++i) {
+        const CongestionEventRecord& ev = intel.congestion_events[i];
+        events_arr.push_back(json{
+            {"event_id", ev.event_id},
+            {"venue_id", ev.venue_id},
+            {"entity_type", ev.entity_type},
+            {"entity_id", ev.entity_id},
+            {"pathway_from", ev.pathway_from >= 0 ? json(ev.pathway_from) : json(nullptr)},
+            {"pathway_to", ev.pathway_to >= 0 ? json(ev.pathway_to) : json(nullptr)},
+            {"entity_name", ev.entity_name},
+            {"severity", ev.severity},
+            {"detection_time", ev.detection_time},
+            {"detection_tick", ev.detection_tick},
+            {"reason_code", ev.reason_code},
+            {"reason_explanation", ev.reason_explanation},
+            {"recommended_response", ev.recommended_response},
+            {"resolution_status", ev.resolution_status},
+            {"resolved_time", ev.resolved_time >= 0.0 ? json(ev.resolved_time) : json(nullptr)},
+            {"occupancy_pct", ev.occupancy_pct},
+            {"load_pct", ev.load_pct},
+            {"queue_length", ev.queue_length},
+            {"average_speed_mps", ev.average_speed_mps},
+            {"inflow_rate", ev.inflow_rate},
+            {"outflow_rate", ev.outflow_rate},
+            {"congestion_score", ev.congestion_score},
+        });
+    }
+
+    json routes_arr = json::array();
+    for (std::size_t i = 0; i < intel.routing_decisions.size(); ++i) {
+        const RoutingDecisionRecord& rd = intel.routing_decisions[i];
+        routes_arr.push_back(json{
+            {"decision_id", rd.decision_id},
+            {"tick", rd.tick},
+            {"simulation_time", rd.simulation_time},
+            {"trigger_reason", rd.trigger_reason},
+            {"agent_count_affected", rd.agent_count_affected},
+            {"from_zone_id", rd.from_zone_id},
+            {"to_zone_id", rd.to_zone_id},
+            {"original_route", serializeIntArray(rd.original_route)},
+            {"new_route", serializeIntArray(rd.new_route)},
+            {"original_distance", rd.original_distance},
+            {"new_distance", rd.new_distance},
+            {"distance_diff", rd.distance_diff},
+            {"original_cost", rd.original_cost},
+            {"new_cost", rd.new_cost},
+            {"estimated_time_diff_s", rd.estimated_time_diff_s},
+            {"expected_congestion_relief_pct", rd.expected_congestion_relief_pct},
+            {"expected_congestion_relief_note", rd.expected_congestion_relief_note},
+            {"is_estimate", rd.is_estimate},
+        });
+    }
+
+    json obs_arr = json::array();
+    for (std::size_t i = 0; i < intel.obstruction_events.size(); ++i) {
+        const ObstructionEventRecord& ob = intel.obstruction_events[i];
+        obs_arr.push_back(json{
+            {"event_id", ob.event_id},
+            {"tick", ob.tick},
+            {"simulation_time", ob.simulation_time},
+            {"from_zone_id", ob.from_zone_id},
+            {"to_zone_id", ob.to_zone_id},
+            {"action", ob.action},
+            {"source", ob.source},
+            {"affected_agents", ob.affected_agents},
+            {"rerouted_agents", ob.rerouted_agents},
+            {"stranded_agents", ob.stranded_agents},
+        });
+    }
+
+    json qrec_arr = json::array();
+    for (std::size_t i = 0; i < intel.queue_recommendations.size(); ++i) {
+        const QueueRecommendation& qr = intel.queue_recommendations[i];
+        qrec_arr.push_back(json{
+            {"recommendation_id", qr.recommendation_id},
+            {"zone_id", qr.zone_id},
+            {"zone_name", qr.zone_name},
+            {"action_type", qr.action_type},
+            {"target_zone_id", qr.target_zone_id >= 0 ? json(qr.target_zone_id) : json(nullptr)},
+            {"target_zone_name", qr.target_zone_name},
+            {"reason", qr.reason},
+            {"estimated_wait_reduction_s",
+             qr.estimated_wait_reduction_s >= 0.0 ? json(qr.estimated_wait_reduction_s) : json(nullptr)},
+            {"actionable_in_engine", qr.actionable_in_engine},
+            {"requires_confirmation", qr.requires_confirmation},
+            {"applied", qr.applied},
+        });
+    }
+
+    return json{
+        {"thresholds",
+         {{"elevated_ratio", intel.thresholds.elevated_ratio},
+          {"high_ratio", intel.thresholds.high_ratio},
+          {"critical_ratio", intel.thresholds.critical_ratio},
+          {"pathway_congested_ratio", intel.thresholds.pathway_congested_ratio}}},
+        {"route_cost_model",
+         {{"distance_weight", intel.route_cost_model.distance_weight},
+          {"congestion_weight", intel.route_cost_model.congestion_weight},
+          {"capacity_weight", intel.route_cost_model.capacity_weight},
+          {"zone_occupancy_weight", intel.route_cost_model.zone_occupancy_weight},
+          {"safety_penalty", intel.route_cost_model.safety_penalty},
+          {"reroute_improvement_threshold", intel.route_cost_model.reroute_improvement_threshold},
+          {"reroute_cooldown_ticks", intel.route_cost_model.reroute_cooldown_ticks}}},
+        {"highest_density_zone_id",
+         intel.highest_density_zone_id >= 0 ? json(intel.highest_density_zone_id) : json(nullptr)},
+        {"highest_density_zone_name", intel.highest_density_zone_name},
+        {"peak_zone_occupancy_pct", intel.peak_zone_occupancy_pct},
+        {"zone_analytics", serializeZoneAnalyticsArray(intel.zone_analytics)},
+        {"density_grid", std::move(grid_arr)},
+        {"density_trends", std::move(trends_arr)},
+        {"congestion_events", std::move(events_arr)},
+        {"routing_decisions", std::move(routes_arr)},
+        {"obstruction_events", std::move(obs_arr)},
+        {"queue_recommendations", std::move(qrec_arr)},
+        {"emergency", serializeEmergency(intel.emergency)},
+    };
+}
+
+json serializeEvacuationReport(const EvacuationReport& rep) {
+    json exits_arr = json::array();
+    for (std::size_t i = 0; i < rep.exit_distribution.size(); ++i) {
+        const ExitAllocationSummary& ex = rep.exit_distribution[i];
+        exits_arr.push_back(json{
+            {"exit_id", ex.exit_id},
+            {"exit_name", ex.exit_name},
+            {"exit_type", ex.exit_type},
+            {"capacity", ex.capacity},
+            {"current_occupancy", ex.current_occupancy},
+            {"utilization_pct", ex.utilization_pct},
+            {"assigned_agents", ex.assigned_agents},
+            {"evacuated_agents", ex.evacuated_agents},
+            {"reachable", ex.reachable},
+            {"blocked", ex.blocked},
+        });
+    }
+
+    json clr_arr = json::array();
+    for (std::size_t i = 0; i < rep.zone_clearance_times.size(); ++i) {
+        const ZoneClearanceRecord& c = rep.zone_clearance_times[i];
+        clr_arr.push_back(json{
+            {"zone_id", c.zone_id},
+            {"zone_name", c.zone_name},
+            {"remaining_agents", c.remaining_agents},
+            {"cleared", c.cleared},
+            {"clear_time_s", c.clear_time_s >= 0.0 ? json(c.clear_time_s) : json(nullptr)},
+        });
+    }
+
+    return json{
+        {"simulation_id", rep.simulation_id},
+        {"venue_template", rep.venue_template},
+        {"emergency", serializeEmergency(rep.emergency)},
+        {"total_agents", rep.total_agents},
+        {"evacuated_agents", rep.evacuated_agents},
+        {"agents_remaining", rep.agents_remaining},
+        {"stranded_agents", rep.stranded_agents},
+        {"completion_pct", rep.completion_pct},
+        {"average_evacuation_time_s",
+         rep.average_evacuation_time_s >= 0.0 ? json(rep.average_evacuation_time_s) : json(nullptr)},
+        {"max_evacuation_time_s",
+         rep.max_evacuation_time_s >= 0.0 ? json(rep.max_evacuation_time_s) : json(nullptr)},
+        {"exit_distribution", std::move(exits_arr)},
+        {"congestion_hotspots", serializeZoneAnalyticsArray(rep.congestion_hotspots)},
+        {"blocked_pathways", serializePathways(rep.blocked_pathways)},
+        {"route_changes_count", rep.route_changes_count},
+        {"zone_clearance_times", std::move(clr_arr)},
+        {"disclaimer", rep.disclaimer},
+        {"assumptions", rep.assumptions},
+    };
+}
+
 json serializeSnapshot(const SimulationStateSnapshot& s) {
     json agents_arr = json::array();
     for (std::size_t i = 0; i < s.agents.size(); ++i) {
@@ -68,20 +351,6 @@ json serializeSnapshot(const SimulationStateSnapshot& s) {
         });
     }
 
-    json pathways_arr = json::array();
-    for (std::size_t i = 0; i < s.pathways.size(); ++i) {
-        const PathwayState& p = s.pathways[i];
-        pathways_arr.push_back(json{
-            {"from", p.from},
-            {"to", p.to},
-            {"distance", p.distance},
-            {"capacity", p.capacity},
-            {"current_load", p.current_load},
-            {"load_ratio", p.load_ratio},
-            {"blocked", p.blocked},
-        });
-    }
-
     return json{
         {"schema_version", s.schema_version},
         {"simulation_id", s.simulation_id},
@@ -93,8 +362,9 @@ json serializeSnapshot(const SimulationStateSnapshot& s) {
         {"random_seed", s.random_seed},
         {"agents", std::move(agents_arr)},
         {"zones", serializeZones(s.zones)},
-        {"pathways", std::move(pathways_arr)},
+        {"pathways", serializePathways(s.pathways)},
         {"metrics", serializeMetrics(s.metrics)},
+        {"intelligence", serializeIntelligence(s.intelligence)},
     };
 }
 
@@ -111,6 +381,7 @@ json serializeResults(const SimulationResults& r) {
         {"completed", r.completed},
         {"metrics", serializeMetrics(r.metrics)},
         {"zones", serializeZones(r.zones)},
+        {"intelligence", serializeIntelligence(r.intelligence)},
     };
 }
 
@@ -294,6 +565,9 @@ std::string SimulationProtocolHandler::handleLine(const std::string& line, bool&
                         .dump();
                 }
                 cfg.simulation_id = params["simulation_id"].get<std::string>();
+            } else if (req.contains("simulation_id") && req["simulation_id"].is_string() &&
+                       !req["simulation_id"].get<std::string>().empty()) {
+                cfg.simulation_id = req["simulation_id"].get<std::string>();
             }
             if (params.contains("venue_template")) {
                 if (!params["venue_template"].is_string() ||
@@ -467,7 +741,11 @@ std::string SimulationProtocolHandler::handleLine(const std::string& line, bool&
 
         if (command != "start" && command != "pause" && command != "resume" &&
             command != "step" && command != "reset" && command != "state" &&
-            command != "results") {
+            command != "results" && command != "intelligence" &&
+            command != "block_pathway" && command != "recalculate_routing" &&
+            command != "apply_queue_recommendation" && command != "trigger_emergency" &&
+            command != "begin_evacuation" && command != "reset_emergency" &&
+            command != "evacuation_report" && command != "configure_intelligence") {
             return makeError(
                        command, request_id, "UNKNOWN_COMMAND", "Unsupported command: " + command)
                 .dump();
@@ -538,6 +816,130 @@ std::string SimulationProtocolHandler::handleLine(const std::string& line, bool&
 
         if (command == "results") {
             return makeSuccess(command, request_id, serializeResults(engine_.getFinalResults()))
+                .dump();
+        }
+
+        if (command == "intelligence") {
+            return makeSuccess(command, request_id, serializeIntelligence(engine_.getIntelligenceSnapshot()))
+                .dump();
+        }
+
+        if (command == "evacuation_report") {
+            return makeSuccess(command, request_id, serializeEvacuationReport(engine_.getEvacuationReport()))
+                .dump();
+        }
+
+        if (command == "block_pathway") {
+            if (!params.contains("from_zone") || !params["from_zone"].is_number_integer() ||
+                !params.contains("to_zone") || !params["to_zone"].is_number_integer()) {
+                return makeError(command,
+                                 request_id,
+                                 "INVALID_CONFIG",
+                                 "from_zone and to_zone integers are required")
+                    .dump();
+            }
+            const int from_zone = params["from_zone"].get<int>();
+            const int to_zone = params["to_zone"].get<int>();
+            const bool blocked = params.value("blocked", true);
+            const bool bidirectional = params.value("bidirectional", true);
+            const bool emergency_only = params.value("emergency_only", false);
+            const std::string source = params.value("source", std::string("MANUAL"));
+            if (!engine_.setPathwayBlocked(
+                    from_zone, to_zone, blocked, bidirectional, emergency_only, source, err)) {
+                return makeError(command, request_id, "INVALID_CONFIG", err).dump();
+            }
+            return makeSuccess(command, request_id, serializeSnapshot(engine_.getStateSnapshot()))
+                .dump();
+        }
+
+        if (command == "recalculate_routing") {
+            const std::string reason = params.value("reason", std::string("MANUAL_RECALCULATE"));
+            if (!engine_.recalculateAdaptiveRoutes(reason, err)) {
+                return makeError(command, request_id, "INVALID_STATE", err).dump();
+            }
+            return makeSuccess(command, request_id, serializeSnapshot(engine_.getStateSnapshot()))
+                .dump();
+        }
+
+        if (command == "apply_queue_recommendation") {
+            if (!params.contains("recommendation_id") ||
+                !params["recommendation_id"].is_string()) {
+                return makeError(command,
+                                 request_id,
+                                 "INVALID_CONFIG",
+                                 "recommendation_id string is required")
+                    .dump();
+            }
+            const std::string rec_id = params["recommendation_id"].get<std::string>();
+            if (!engine_.applyQueueRecommendation(rec_id, err)) {
+                return makeError(command, request_id, "INVALID_CONFIG", err).dump();
+            }
+            return makeSuccess(command, request_id, serializeSnapshot(engine_.getStateSnapshot()))
+                .dump();
+        }
+
+        if (command == "trigger_emergency") {
+            const std::string etype = params.value("emergency_type", std::string("CUSTOM"));
+            int az = -1;
+            if (params.contains("affected_zone_id") && !params["affected_zone_id"].is_null()) {
+                if (!params["affected_zone_id"].is_number_integer()) {
+                    return makeError(command,
+                                     request_id,
+                                     "INVALID_CONFIG",
+                                     "affected_zone_id must be an integer or null")
+                        .dump();
+                }
+                az = params["affected_zone_id"].get<int>();
+            }
+            const bool begin_now = params.value("begin_immediately", false);
+            if (!engine_.triggerEmergency(etype, az, begin_now, err)) {
+                return makeError(command, request_id, "INVALID_CONFIG", err).dump();
+            }
+            return makeSuccess(command, request_id, serializeSnapshot(engine_.getStateSnapshot()))
+                .dump();
+        }
+
+        if (command == "begin_evacuation") {
+            if (!engine_.beginEvacuation(err)) {
+                return makeError(command, request_id, "INVALID_STATE", err).dump();
+            }
+            return makeSuccess(command, request_id, serializeSnapshot(engine_.getStateSnapshot()))
+                .dump();
+        }
+
+        if (command == "reset_emergency") {
+            if (!engine_.resetEmergency(err)) {
+                return makeError(command, request_id, "INVALID_STATE", err).dump();
+            }
+            return makeSuccess(command, request_id, serializeSnapshot(engine_.getStateSnapshot()))
+                .dump();
+        }
+
+        if (command == "configure_intelligence") {
+            DensityThresholds th = engine_.getIntelligenceSnapshot().thresholds;
+            if (params.contains("elevated_ratio") && params["elevated_ratio"].is_number()) {
+                th.elevated_ratio = params["elevated_ratio"].get<double>();
+            }
+            if (params.contains("high_ratio") && params["high_ratio"].is_number()) {
+                th.high_ratio = params["high_ratio"].get<double>();
+            }
+            if (params.contains("critical_ratio") && params["critical_ratio"].is_number()) {
+                th.critical_ratio = params["critical_ratio"].get<double>();
+            }
+            if (params.contains("pathway_congested_ratio") &&
+                params["pathway_congested_ratio"].is_number()) {
+                th.pathway_congested_ratio = params["pathway_congested_ratio"].get<double>();
+            }
+            if (th.elevated_ratio <= 0.0 || th.high_ratio <= th.elevated_ratio ||
+                th.critical_ratio < th.high_ratio) {
+                return makeError(command,
+                                 request_id,
+                                 "INVALID_CONFIG",
+                                 "Thresholds must satisfy 0 < elevated_ratio < high_ratio <= critical_ratio")
+                    .dump();
+            }
+            engine_.setDensityThresholds(th);
+            return makeSuccess(command, request_id, serializeSnapshot(engine_.getStateSnapshot()))
                 .dump();
         }
 

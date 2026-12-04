@@ -57,6 +57,9 @@ struct ZoneState {
     double service_accumulator = 0.0;
 
     bool closed = false;
+    bool hazardous = false;
+    bool arrivals_restricted = false;
+    int redirect_target_zone_id = -1;
     ZoneStatus status = ZoneStatus::OPEN;
 
     dsa::CircularQueue<int> queue{16, false};
@@ -64,6 +67,21 @@ struct ZoneState {
     int completed_service_count = 0;
     double total_wait_time = 0.0;
     int wait_sample_count = 0;
+
+    // Rolling flow & congestion telemetry (Phase 5).
+    int inflow_count_step = 0;
+    int outflow_count_step = 0;
+    double inflow_rate_per_min = 0.0;
+    double outflow_rate_per_min = 0.0;
+    int prev_occupancy = 0;
+    double occupancy_growth_rate_per_min = 0.0;
+    int prev_queue_length = 0;
+    double queue_growth_rate_per_min = 0.0;
+    int overflow_events = 0;
+    double time_above_warning_s = 0.0;
+    bool had_nonempty_population = false;
+    bool cleared_after_evac = false;
+    double clear_time_s = -1.0;
 
     [[nodiscard]] bool isExitZone() const noexcept;
     [[nodiscard]] bool isServiceZone() const noexcept;

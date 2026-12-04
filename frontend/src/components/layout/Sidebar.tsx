@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   ListOrdered,
   Map as MapIcon,
+  Route,
   ShieldAlert,
   UserCheck,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ const NAV_ITEMS: Array<{
   { route: 'venue-explorer', label: 'Venue Explorer', icon: MapIcon },
   { route: 'simulation-studio', label: 'Simulation Studio', icon: Activity },
   { route: 'heatmaps', label: 'Heatmaps', icon: Flame },
+  { route: 'routing', label: 'Routing & Pathways', icon: Route },
   { route: 'queue-management', label: 'Queue Management', icon: ListOrdered },
   { route: 'analytics', label: 'Analytics & Reports', icon: BarChart3 },
   { route: 'emergency-control', label: 'Emergency Control', icon: ShieldAlert },

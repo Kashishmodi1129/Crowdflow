@@ -62,6 +62,12 @@ struct Agent {
     double dwell_remaining_seconds = 0.0;
     bool has_visited_activity = false;
 
+    double evacuation_start_time = -1.0;
+    double evacuation_end_time = -1.0;
+    int last_reroute_tick = -100;
+    double last_effective_speed = 0.0;
+    bool stranded = false;
+
     dsa::DynamicArray<int> planned_route;
     std::size_t route_cursor = 0;
 };

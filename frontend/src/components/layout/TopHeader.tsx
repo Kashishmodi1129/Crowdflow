@@ -9,10 +9,11 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   overview: 'Operational Overview',
   'venue-explorer': 'Interactive Venue Explorer',
   'simulation-studio': 'Simulation Studio',
-  heatmaps: 'Zone Occupancy Heatmaps',
-  'queue-management': 'Queue Management',
+  heatmaps: 'Density Heatmaps & Alerts',
+  routing: 'Adaptive Routing & Pathways',
+  'queue-management': 'Queue Management & Optimization',
   analytics: 'Analytics & Reports',
-  'emergency-control': 'Emergency Control',
+  'emergency-control': 'Emergency Evacuation Control',
 };
 
 export const TopHeader: React.FC = () => {

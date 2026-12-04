@@ -110,6 +110,8 @@ bool SimulationEngine::initializeFromConfig(const SimulationConfig& config,
     total_completed_wait_time_ = 0.0;
     wait_sample_count_ = 0;
     max_zone_occupancy_ratio_seen_ = 0.0;
+    pre_emergency_scenario_ = config_.scenario;
+    resetIntelligenceState();
 
     applyScenarioSetup();
     initialized_ = true;
@@ -182,12 +184,29 @@ void SimulationEngine::applyScenarioSetup() {
                 config_.blocked_pathway_from = from_id;
                 config_.blocked_pathway_to = to_id;
                 graph_.setEdgeBlocked(from_id, to_id, true, true);
+                ObstructionEventRecord obs;
+                obs.event_id = "OE-" + std::to_string(next_obstruction_seq_++);
+                obs.tick = 0;
+                obs.simulation_time = 0.0;
+                obs.from_zone_id = from_id;
+                obs.to_zone_id = to_id;
+                obs.action = "BLOCKED";
+                obs.source = "SCENARIO";
+                obstruction_events_.pushBack(std::move(obs));
             }
             break;
         }
 
         case ScenarioType::EMERGENCY_EVACUATION: {
+            emergency_state_.triggered = true;
+            emergency_state_.active = true;
+            emergency_state_.paused = false;
+            emergency_state_.emergency_type = "CUSTOM";
+            emergency_state_.trigger_time = 0.0;
+            emergency_state_.trigger_tick = 0;
+
             // Seed initial crowd inside the venue so evacuation routing is immediately active.
+            dsa::HashTable<int, int> assigned_counts(zones_.size() * 2 + 8);
             const int initial_inside = std::min(config_.total_population, std::max(10, config_.total_population / 2));
             for (int i = 0; i < initial_inside; ++i) {
                 int start_zone = entrance_ids_[0];
@@ -201,18 +220,24 @@ void SimulationEngine::applyScenarioSetup() {
                 a.desired_speed = 2.2;
                 a.priority = 10;
                 a.state = AgentState::EVACUATING;
+                a.evacuation_start_time = 0.0;
 
                 double cost = 0.0;
-                const int exit_id = selectNearestReachableExit(start_zone, cost);
+                const int exit_id = selectBalancedEvacuationExit(start_zone, a.priority, assigned_counts, cost);
                 a.destination_zone_id = exit_id;
                 a.final_goal_zone_id = exit_id;
-                if (exit_id >= 0) {
-                    planRouteForAgent(a, exit_id);
+                if (exit_id >= 0 && planRouteForAgent(a, exit_id, true)) {
+                    const int* prev = assigned_counts.search(exit_id);
+                    assigned_counts.insert(exit_id, (prev != nullptr ? *prev : 0) + 1);
+                    a.stranded = false;
+                } else {
+                    a.stranded = true;
                 }
 
                 ZoneState* z = getMutableZone(start_zone);
                 if (z != nullptr) {
                     ++z->current_occupancy;
+                    z->had_nonempty_population = true;
                 }
                 const std::size_t agent_idx = agents_.size();
                 agents_.pushBack(std::move(a));
@@ -224,11 +249,22 @@ void SimulationEngine::applyScenarioSetup() {
         case ScenarioType::CUSTOM: {
             if (config_.blocked_pathway_from >= 0 && config_.blocked_pathway_to >= 0) {
                 graph_.setEdgeBlocked(config_.blocked_pathway_from, config_.blocked_pathway_to, true, true);
+                ObstructionEventRecord obs;
+                obs.event_id = "OE-" + std::to_string(next_obstruction_seq_++);
+                obs.tick = 0;
+                obs.simulation_time = 0.0;
+                obs.from_zone_id = config_.blocked_pathway_from;
+                obs.to_zone_id = config_.blocked_pathway_to;
+                obs.action = "BLOCKED";
+                obs.source = "SCENARIO";
+                obstruction_events_.pushBack(std::move(obs));
             }
             break;
         }
     }
     updateZoneStatusesAndEvents();
+    updateFlowAndTrendTelemetry(0.0);
+    refreshQueueRecommendations();
 }
 
 bool SimulationEngine::start(std::string& error_message) {
@@ -254,6 +290,9 @@ bool SimulationEngine::pause(std::string& error_message) {
         return false;
     }
     status_ = SimulationStatus::PAUSED;
+    if (emergency_state_.triggered) {
+        emergency_state_.paused = true;
+    }
     return true;
 }
 
@@ -267,6 +306,9 @@ bool SimulationEngine::resume(std::string& error_message) {
         return false;
     }
     status_ = SimulationStatus::RUNNING;
+    if (emergency_state_.triggered) {
+        emergency_state_.paused = false;
+    }
     return true;
 }
 
@@ -329,6 +371,7 @@ void SimulationEngine::destroy() noexcept {
     entrance_ids_.clear();
     exit_ids_.clear();
     activity_ids_.clear();
+    resetIntelligenceState();
 }
 
 void SimulationEngine::advanceOneTick() {
@@ -341,13 +384,26 @@ void SimulationEngine::advanceOneTick() {
 
     if (config_.scenario == ScenarioType::STALL_CLOSURE && config_.selected_zone_id >= 0) {
         redirectAgentsFromClosedZone(config_.selected_zone_id);
-    } else if (config_.scenario == ScenarioType::EMERGENCY_EVACUATION) {
+    } else if (config_.scenario == ScenarioType::EMERGENCY_EVACUATION || emergency_state_.active) {
         triggerEmergencyEvacuation();
     }
 
     updateZoneStatusesAndEvents();
     simulation_time_ += dt;
     ++elapsed_ticks_;
+    updateFlowAndTrendTelemetry(dt);
+    updateCongestionDetection(dt);
+    const bool periodic_recalc =
+        route_cost_model_.recalc_interval_ticks > 0 &&
+        (elapsed_ticks_ % route_cost_model_.recalc_interval_ticks == 0);
+    if (congestion_detected_since_recalc_ || periodic_recalc) {
+        updateAdaptiveRouting(
+            congestion_detected_since_recalc_ ? "CONGESTION_TRIGGER" : "PERIODIC_OPTIMIZATION",
+            false);
+        congestion_detected_since_recalc_ = false;
+    }
+    refreshQueueRecommendations();
+    updateZoneClearanceTracking();
     checkCompletion();
 }
 
@@ -389,26 +445,33 @@ void SimulationEngine::processArrivals(double dt_seconds) {
         a.current_zone_id = entrance_id;
         a.desired_speed = 1.25 + 0.35 * rng_.nextDouble();
 
-        if (config_.scenario == ScenarioType::EMERGENCY_EVACUATION) {
+        if (config_.scenario == ScenarioType::EMERGENCY_EVACUATION || emergency_state_.active) {
             a.state = AgentState::EVACUATING;
             a.priority = 10;
             a.desired_speed = 2.2;
+            a.evacuation_start_time = simulation_time_;
             double cost = 0.0;
-            const int exit_id = selectNearestReachableExit(entrance_id, cost);
+            dsa::HashTable<int, int> dummy_assigned(zones_.size() * 2 + 8);
+            const int exit_id =
+                selectBalancedEvacuationExit(entrance_id, a.priority, dummy_assigned, cost);
             a.destination_zone_id = exit_id;
             a.final_goal_zone_id = exit_id;
+            if (exit_id < 0 || !planRouteForAgent(a, exit_id, true)) {
+                a.stranded = true;
+            }
         } else {
             a.state = AgentState::ARRIVING;
             a.destination_zone_id = selectInitialDestinationZoneId(entrance_id);
             double exit_cost = 0.0;
             a.final_goal_zone_id = selectNearestReachableExit(a.destination_zone_id, exit_cost);
-        }
-
-        if (a.destination_zone_id >= 0) {
-            planRouteForAgent(a, a.destination_zone_id);
+            if (a.destination_zone_id >= 0) {
+                planRouteForAgent(a, a.destination_zone_id, true);
+            }
         }
 
         ++entrance_zone->current_occupancy;
+        ++entrance_zone->inflow_count_step;
+        entrance_zone->had_nonempty_population = true;
 
         const std::size_t idx = agents_.size();
         agents_.pushBack(std::move(a));
@@ -439,19 +502,30 @@ void SimulationEngine::updateMovingAgents(double dt_seconds) {
             ZoneState* origin = getMutableZone(edge.from);
             if (origin != nullptr) {
                 ++origin->current_occupancy;
+                ++origin->inflow_count_step;
+                origin->had_nonempty_population = true;
             }
             agent.current_zone_id = edge.from;
             agent.pathway_from = -1;
             agent.pathway_to = -1;
             agent.movement_progress = 0.0;
+            agent.last_effective_speed = 0.0;
             agent.state = (agent.priority >= 10) ? AgentState::EVACUATING : AgentState::WAITING;
             if (agent.destination_zone_id >= 0) {
-                planRouteForAgent(agent, agent.destination_zone_id);
+                if (!planRouteForAgent(agent, agent.destination_zone_id, true)) {
+                    agent.stranded = true;
+                }
             }
             continue;
         }
 
-        const double step_progress = (agent.desired_speed * dt_seconds) / std::max(1.0, edge.distance);
+        const double load_ratio = edge.capacity > 0
+                                      ? static_cast<double>(edge.load) / static_cast<double>(edge.capacity)
+                                      : 0.0;
+        const double congestion_factor = std::max(0.35, 1.0 - 0.55 * std::max(0.0, load_ratio - 0.35));
+        const double effective_speed = agent.desired_speed * congestion_factor;
+        agent.last_effective_speed = effective_speed;
+        const double step_progress = (effective_speed * dt_seconds) / std::max(1.0, edge.distance);
         agent.movement_progress = std::min(1.0, agent.movement_progress + step_progress);
 
         if (agent.movement_progress < 1.0) {
@@ -467,9 +541,14 @@ void SimulationEngine::updateMovingAgents(double dt_seconds) {
         const bool can_enter = target_zone->isExitZone() ||
                                agent.state == AgentState::EVACUATING ||
                                target_zone->current_occupancy < target_zone->max_capacity;
-        if (!can_enter) {
+        if (!can_enter || (target_zone->hazardous && !target_zone->isExitZone())) {
             ++congestion_events_;
             agent.accumulated_wait_time += dt_seconds;
+            agent.last_effective_speed = 0.0;
+            if (target_zone->hazardous && agent.destination_zone_id >= 0) {
+                // Target ahead became hazardous — hold at origin edge end or replan if safe exit exists.
+                continue;
+            }
             continue;
         }
 
@@ -480,15 +559,22 @@ void SimulationEngine::updateMovingAgents(double dt_seconds) {
         agent.pathway_to = -1;
         agent.movement_progress = 0.0;
         ++target_zone->current_occupancy;
+        ++target_zone->inflow_count_step;
+        target_zone->had_nonempty_population = true;
         if (agent.route_cursor + 1 < agent.planned_route.size() &&
             agent.planned_route[agent.route_cursor + 1] == edge.to) {
             ++agent.route_cursor;
         }
 
-        if (target_zone->closed && !target_zone->isExitZone()) {
-            const int fallback = selectFallbackServiceZoneId(target_zone->id);
+        if ((target_zone->closed || target_zone->hazardous || target_zone->arrivals_restricted) &&
+            !target_zone->isExitZone() && agent.state != AgentState::EVACUATING) {
+            const int fallback = (target_zone->redirect_target_zone_id >= 0)
+                                     ? target_zone->redirect_target_zone_id
+                                     : selectFallbackServiceZoneId(target_zone->id);
             agent.destination_zone_id = fallback;
-            planRouteForAgent(agent, fallback);
+            if (!planRouteForAgent(agent, fallback, true)) {
+                agent.stranded = true;
+            }
             agent.state = AgentState::WAITING;
         }
     }
@@ -513,28 +599,51 @@ void SimulationEngine::dispatchZoneAgents() {
 
         // Check if agent has arrived at its current target zone.
         if (agent.current_zone_id == agent.destination_zone_id) {
-            if (zone->isExitZone()) {
+            if (zone->isExitZone() && !zone->closed && !zone->hazardous) {
                 zone->current_occupancy = std::max(0, zone->current_occupancy - 1);
+                ++zone->outflow_count_step;
                 agent.state = AgentState::COMPLETED;
+                agent.last_effective_speed = 0.0;
+                agent.stranded = false;
+                if (agent.evacuation_start_time >= 0.0) {
+                    agent.evacuation_end_time = simulation_time_;
+                }
                 ++completed_agents_count_;
                 continue;
             }
 
-            if (zone->closed) {
-                const int fallback = selectFallbackServiceZoneId(zone->id);
+            if (zone->closed || zone->hazardous) {
+                double dummy_cost = 0.0;
+                const int fallback = (zone->isExitZone() || agent.state == AgentState::EVACUATING)
+                                         ? selectNearestReachableExit(zone->id, dummy_cost)
+                                         : ((zone->redirect_target_zone_id >= 0)
+                                                ? zone->redirect_target_zone_id
+                                                : selectFallbackServiceZoneId(zone->id));
                 agent.destination_zone_id = fallback;
-                planRouteForAgent(agent, fallback);
+                if (fallback < 0 || !planRouteForAgent(agent, fallback, true)) {
+                    agent.stranded = true;
+                }
                 agent.state = (agent.priority >= 10) ? AgentState::EVACUATING : AgentState::WAITING;
             } else if (zone->isServiceZone() && !agent.has_visited_activity &&
                        agent.state != AgentState::EVACUATING) {
+                if (zone->arrivals_restricted && zone->redirect_target_zone_id >= 0 &&
+                    zone->redirect_target_zone_id != zone->id) {
+                    agent.destination_zone_id = zone->redirect_target_zone_id;
+                    planRouteForAgent(agent, zone->redirect_target_zone_id, true);
+                    agent.state = AgentState::WAITING;
+                    continue;
+                }
                 if (zone->enqueueAgent(agent.id)) {
                     agent.state = AgentState::QUEUED;
                     agent.wait_start_time = simulation_time_;
+                    agent.last_effective_speed = 0.0;
                     continue;
                 }
-                // Queue is full: spillover into WAITING state.
+                // Queue is full: spillover into WAITING state and count queue overflow.
                 agent.state = AgentState::WAITING;
+                agent.last_effective_speed = 0.0;
                 agent.accumulated_wait_time += dt;
+                ++zone->overflow_events;
                 ++congestion_events_;
                 continue;
             } else {
@@ -543,6 +652,7 @@ void SimulationEngine::dispatchZoneAgents() {
                     if (agent.dwell_remaining_seconds <= 0.0) {
                         agent.dwell_remaining_seconds = 5.0 + 10.0 * rng_.nextDouble();
                         agent.state = AgentState::SERVICING;
+                        agent.last_effective_speed = 0.0;
                         continue;
                     }
                 }
@@ -552,8 +662,8 @@ void SimulationEngine::dispatchZoneAgents() {
                 agent.destination_zone_id = exit_id;
                 agent.final_goal_zone_id = exit_id;
                 agent.state = (agent.priority >= 10) ? AgentState::EVACUATING : AgentState::EXITING;
-                if (exit_id >= 0) {
-                    planRouteForAgent(agent, exit_id);
+                if (exit_id < 0 || !planRouteForAgent(agent, exit_id, true)) {
+                    agent.stranded = true;
                 }
             }
         }
@@ -586,33 +696,46 @@ void SimulationEngine::dispatchZoneAgents() {
         if (!need_replan) {
             const int next_hop = agent.planned_route[agent.route_cursor + 1];
             dsa::EdgeInfo edge{};
-            if (!graph_.findEdge(agent.current_zone_id, next_hop, edge) || edge.blocked) {
+            const ZoneState* next_z = getZone(next_hop);
+            if (!graph_.findEdge(agent.current_zone_id, next_hop, edge) ||
+                edge.blocked ||
+                (isEdgeEmergencyOnly(edge.from, edge.to) && agent.priority < 10) ||
+                (next_z != nullptr && next_z->hazardous && next_hop != agent.destination_zone_id)) {
                 need_replan = true;
             }
         }
 
         if (need_replan) {
-            if (!planRouteForAgent(agent, agent.destination_zone_id)) {
+            if (!planRouteForAgent(agent, agent.destination_zone_id, true)) {
                 // If target became unreachable (e.g. blocked path to food stall), reroute to open exit.
                 double exit_cost = 0.0;
                 const int exit_id = selectNearestReachableExit(agent.current_zone_id, exit_cost);
-                if (exit_id >= 0 && exit_id != agent.destination_zone_id) {
+                if (exit_id >= 0 && exit_id != agent.destination_zone_id &&
+                    planRouteForAgent(agent, exit_id, true)) {
                     agent.destination_zone_id = exit_id;
-                    planRouteForAgent(agent, exit_id);
+                    agent.stranded = false;
+                } else {
+                    agent.stranded = true;
                 }
+            } else {
+                agent.stranded = false;
             }
         }
 
         if (agent.route_cursor + 1 >= agent.planned_route.size()) {
             agent.state = (agent.priority >= 10) ? AgentState::EVACUATING : AgentState::WAITING;
+            agent.last_effective_speed = 0.0;
             agent.accumulated_wait_time += dt;
             continue;
         }
 
         const int next_zone_id = agent.planned_route[agent.route_cursor + 1];
         dsa::EdgeInfo edge{};
-        if (!graph_.findEdge(agent.current_zone_id, next_zone_id, edge) || edge.blocked) {
+        if (!graph_.findEdge(agent.current_zone_id, next_zone_id, edge) ||
+            edge.blocked ||
+            (isEdgeEmergencyOnly(edge.from, edge.to) && agent.priority < 10)) {
             agent.state = (agent.priority >= 10) ? AgentState::EVACUATING : AgentState::WAITING;
+            agent.last_effective_speed = 0.0;
             agent.accumulated_wait_time += dt;
             continue;
         }
@@ -620,6 +743,7 @@ void SimulationEngine::dispatchZoneAgents() {
         if (edge.load >= edge.capacity) {
             // Pathway full: hold agent in current zone until edge capacity clears.
             agent.state = (agent.priority >= 10) ? AgentState::EVACUATING : AgentState::WAITING;
+            agent.last_effective_speed = 0.0;
             agent.accumulated_wait_time += dt;
             ++congestion_events_;
             continue;
@@ -627,10 +751,13 @@ void SimulationEngine::dispatchZoneAgents() {
 
         // Dispatch onto pathway.
         zone->current_occupancy = std::max(0, zone->current_occupancy - 1);
+        ++zone->outflow_count_step;
         graph_.setEdgeLoad(edge.from, edge.to, edge.load + 1, false);
         agent.pathway_from = edge.from;
         agent.pathway_to = edge.to;
         agent.movement_progress = 0.0;
+        agent.stranded = false;
+        agent.last_effective_speed = agent.desired_speed;
         agent.state = (agent.priority >= 10) ? AgentState::EVACUATING : AgentState::MOVING;
     }
 }
@@ -728,7 +855,22 @@ void SimulationEngine::triggerEmergencyEvacuation() {
                     a.state = AgentState::EVACUATING;
                     a.priority = 10;
                     a.desired_speed = 2.2;
+                    if (a.evacuation_start_time < 0.0) {
+                        a.evacuation_start_time = simulation_time_;
+                    }
                 }
+            }
+        }
+    }
+
+    dsa::HashTable<int, int> assigned_counts(zones_.size() * 2 + 8);
+    for (std::size_t i = 0; i < agents_.size(); ++i) {
+        const Agent& a = agents_[i];
+        if (a.state != AgentState::COMPLETED && a.destination_zone_id >= 0) {
+            const ZoneState* dz = getZone(a.destination_zone_id);
+            if (dz != nullptr && dz->isExitZone() && !dz->closed && !dz->hazardous) {
+                const int* prev = assigned_counts.search(dz->id);
+                assigned_counts.insert(dz->id, (prev != nullptr ? *prev : 0) + 1);
             }
         }
     }
@@ -740,16 +882,24 @@ void SimulationEngine::triggerEmergencyEvacuation() {
         }
         a.priority = 10;
         a.desired_speed = 2.2;
+        if (a.evacuation_start_time < 0.0) {
+            a.evacuation_start_time = simulation_time_;
+        }
         if (a.pathway_from < 0) {
             a.state = AgentState::EVACUATING;
             const ZoneState* dest = getZone(a.destination_zone_id);
-            if (dest == nullptr || !dest->isExitZone()) {
+            if (dest == nullptr || !dest->isExitZone() || dest->closed || dest->hazardous || a.stranded) {
                 double cost = 0.0;
-                const int exit_id = selectNearestReachableExit(a.current_zone_id, cost);
+                const int exit_id =
+                    selectBalancedEvacuationExit(a.current_zone_id, a.priority, assigned_counts, cost);
                 a.destination_zone_id = exit_id;
                 a.final_goal_zone_id = exit_id;
-                if (exit_id >= 0) {
-                    planRouteForAgent(a, exit_id);
+                if (exit_id >= 0 && planRouteForAgent(a, exit_id, true)) {
+                    const int* prev = assigned_counts.search(exit_id);
+                    assigned_counts.insert(exit_id, (prev != nullptr ? *prev : 0) + 1);
+                    a.stranded = false;
+                } else {
+                    a.stranded = true;
                 }
             }
         }
@@ -791,7 +941,8 @@ int SimulationEngine::selectInitialDestinationZoneId(int entrance_id) {
     dsa::DynamicArray<int> candidates(activity_ids_.size());
     for (std::size_t i = 0; i < activity_ids_.size(); ++i) {
         const ZoneState* z = getZone(activity_ids_[i]);
-        if (z != nullptr && !z->closed && z->id != entrance_id) {
+        if (z != nullptr && !z->closed && !z->hazardous && !z->arrivals_restricted &&
+            z->id != entrance_id) {
             const dsa::PathResult path = dsa::dijkstra(graph_, entrance_id, z->id);
             if (path.found) {
                 candidates.pushBack(z->id);
@@ -810,7 +961,7 @@ int SimulationEngine::selectFallbackServiceZoneId(int excluded_zone_id) {
     dsa::DynamicArray<int> open_stalls;
     for (std::size_t i = 0; i < zones_.size(); ++i) {
         const ZoneState& z = zones_[i];
-        if (z.id != excluded_zone_id && !z.closed &&
+        if (z.id != excluded_zone_id && !z.closed && !z.hazardous && !z.arrivals_restricted &&
             (z.zone_type == SimZoneType::FOOD_STALL || z.zone_type == SimZoneType::TICKET_COUNTER ||
              z.zone_type == SimZoneType::STAGE || z.zone_type == SimZoneType::ARENA)) {
             open_stalls.pushBack(z.id);
@@ -830,7 +981,7 @@ int SimulationEngine::selectNearestReachableExit(int from_zone_id, double& out_c
     for (std::size_t i = 0; i < exit_ids_.size(); ++i) {
         const int exit_id = exit_ids_[i];
         const ZoneState* exit_zone = getZone(exit_id);
-        if (exit_zone == nullptr || exit_zone->closed) {
+        if (exit_zone == nullptr || exit_zone->closed || exit_zone->hazardous) {
             continue;
         }
         const dsa::PathResult path = dsa::dijkstra(graph_, from_zone_id, exit_id);
@@ -841,21 +992,6 @@ int SimulationEngine::selectNearestReachableExit(int from_zone_id, double& out_c
     }
     out_cost = best_cost;
     return best_exit;
-}
-
-bool SimulationEngine::planRouteForAgent(Agent& agent, int target_zone_id) {
-    if (agent.current_zone_id < 0 || target_zone_id < 0) {
-        return false;
-    }
-    const dsa::PathResult path = dsa::dijkstra(graph_, agent.current_zone_id, target_zone_id);
-    if (!path.found) {
-        agent.planned_route.clear();
-        agent.route_cursor = 0;
-        return false;
-    }
-    agent.planned_route = path.path;
-    agent.route_cursor = 0;
-    return true;
 }
 
 ZoneState* SimulationEngine::getMutableZone(int zone_id) noexcept {
@@ -999,7 +1135,10 @@ SimulationStateSnapshot SimulationEngine::getStateSnapshot() const {
         if (graph_.hasVertex(z.id)) {
             const dsa::DynamicArray<dsa::EdgeInfo> edges = graph_.getNeighbors(z.id);
             for (std::size_t j = 0; j < edges.size(); ++j) {
-                snap.pathways.pushBack(PathwayState::fromEdgeInfo(edges[j]));
+                snap.pathways.pushBack(PathwayState::fromEdgeInfo(
+                    edges[j],
+                    isEdgeEmergencyOnly(edges[j].from, edges[j].to),
+                    thresholds_.pathway_congested_ratio));
             }
         }
     }
@@ -1021,6 +1160,7 @@ SimulationStateSnapshot SimulationEngine::getStateSnapshot() const {
             ? static_cast<double>(completed_agents_count_) / (simulation_time_ / 60.0)
             : 0.0;
     snap.metrics.congestion_events = congestion_events_;
+    snap.intelligence = getIntelligenceSnapshot();
 
     return snap;
 }
@@ -1039,6 +1179,7 @@ SimulationResults SimulationEngine::getFinalResults() const {
     res.completed = (status_ == SimulationStatus::COMPLETED);
     res.metrics = snap.metrics;
     res.zones = snap.zones;
+    res.intelligence = snap.intelligence;
     return res;
 }
 

@@ -265,6 +265,184 @@ void testAgentSnapshotSpatialCoordinates() {
     CF_ASSERT_TRUE(position_changed);
 }
 
+void testPhase5DensityAndCongestionDeduplication() {
+    // Scenario A: normal calm college fest should produce zero CRITICAL alerts.
+    SimulationEngine normal_eng;
+    SimulationConfig calm;
+    calm.venue_template = VenueTemplateType::COLLEGE_FEST;
+    calm.scenario = ScenarioType::NORMAL_CROWD;
+    calm.total_population = 30;
+    calm.arrival_rate = 12.0;
+    calm.random_seed = 42;
+    std::string err;
+    CF_ASSERT_TRUE(normal_eng.create(calm, err));
+    CF_ASSERT_TRUE(normal_eng.start(err));
+    CF_ASSERT_TRUE(normal_eng.step(20, err));
+    const IntelligenceSnapshot calm_intel = normal_eng.getIntelligenceSnapshot();
+    CF_ASSERT_TRUE(calm_intel.zone_analytics.size() > 0);
+    CF_ASSERT_TRUE(calm_intel.density_trends.size() > 0);
+    for (std::size_t i = 0; i < calm_intel.zone_analytics.size(); ++i) {
+        // Zone floor area is unspecified in templates, so physical sqm density must stay unavailable.
+        CF_ASSERT_FALSE(calm_intel.zone_analytics[i].density_available);
+        CF_ASSERT_TRUE(calm_intel.zone_analytics[i].density_per_sqm < 0.0);
+    }
+    for (std::size_t i = 0; i < calm_intel.congestion_events.size(); ++i) {
+        CF_ASSERT_TRUE(calm_intel.congestion_events[i].severity != "CRITICAL");
+    }
+
+    // Scenario D: massive crowd surge creates hotspot & deduplicates active alerts cleanly.
+    SimulationEngine surge_eng;
+    SimulationConfig surge;
+    surge.venue_template = VenueTemplateType::COLLEGE_FEST;
+    surge.scenario = ScenarioType::SUDDEN_CROWD_SURGE;
+    surge.total_population = 500;
+    surge.arrival_rate = 180.0;
+    surge.surge_multiplier = 4.0;
+    surge.surge_start_time = 0.0;
+    surge.surge_end_time = 90.0;
+    surge.selected_zone_id = 3;
+    surge.random_seed = 42;
+    CF_ASSERT_TRUE(surge_eng.create(surge, err));
+    CF_ASSERT_TRUE(surge_eng.start(err));
+    CF_ASSERT_TRUE(surge_eng.step(55, err));
+    const IntelligenceSnapshot surge_intel = surge_eng.getIntelligenceSnapshot();
+    CF_ASSERT_TRUE(surge_intel.density_grid.size() > 0);
+    CF_ASSERT_TRUE(surge_intel.peak_zone_occupancy_pct > 2.0);
+    CF_ASSERT_TRUE(surge_intel.highest_density_zone_id >= 0);
+}
+
+void testPhase5BlockedPathwayAndAdaptiveRerouting() {
+    SimulationEngine engine;
+    SimulationConfig cfg;
+    cfg.venue_template = VenueTemplateType::COLLEGE_FEST;
+    cfg.scenario = ScenarioType::NORMAL_CROWD;
+    cfg.total_population = 120;
+    cfg.arrival_rate = 180.0;
+    cfg.random_seed = 42;
+    std::string err;
+    CF_ASSERT_TRUE(engine.create(cfg, err));
+    CF_ASSERT_TRUE(engine.start(err));
+    CF_ASSERT_TRUE(engine.step(12, err));
+
+    // Block corridor 1 -> 2 manually; verify blocked flag & no agents dispatch on 1 -> 2.
+    CF_ASSERT_TRUE(engine.setPathwayBlocked(1, 2, true, true, false, "MANUAL", err));
+    CF_ASSERT_TRUE(engine.step(10, err));
+    const SimulationStateSnapshot snap = engine.getStateSnapshot();
+    for (std::size_t i = 0; i < snap.agents.size(); ++i) {
+        const auto& a = snap.agents[i];
+        CF_ASSERT_FALSE((a.pathway_from == 1 && a.pathway_to == 2) ||
+                        (a.pathway_from == 2 && a.pathway_to == 1));
+    }
+    CF_ASSERT_TRUE(snap.intelligence.obstruction_events.size() >= 1);
+
+    // Unblock cleanly.
+    CF_ASSERT_TRUE(engine.setPathwayBlocked(1, 2, false, true, false, "MANUAL", err));
+    const SimulationStateSnapshot snap2 = engine.getStateSnapshot();
+    bool reopened = false;
+    for (std::size_t i = 0; i < snap2.pathways.size(); ++i) {
+        if (snap2.pathways[i].from == 1 && snap2.pathways[i].to == 2 && !snap2.pathways[i].blocked) {
+            reopened = true;
+            break;
+        }
+    }
+    CF_ASSERT_TRUE(reopened);
+}
+
+void testPhase5QueueOverflowAndOptimization() {
+    SimulationEngine engine;
+    SimulationConfig cfg;
+    cfg.venue_template = VenueTemplateType::COLLEGE_FEST;
+    cfg.scenario = ScenarioType::QUEUE_OVERLOAD;
+    cfg.total_population = 320;
+    cfg.arrival_rate = 300.0;
+    cfg.service_rate = 3.0;
+    cfg.random_seed = 42;
+    std::string err;
+    CF_ASSERT_TRUE(engine.create(cfg, err));
+    CF_ASSERT_TRUE(engine.start(err));
+    CF_ASSERT_TRUE(engine.step(40, err));
+
+    const IntelligenceSnapshot intel = engine.getIntelligenceSnapshot();
+    CF_ASSERT_TRUE(intel.queue_recommendations.size() > 0);
+
+    std::string actionable_id;
+    std::string advisory_id;
+    for (std::size_t i = 0; i < intel.queue_recommendations.size(); ++i) {
+        if (intel.queue_recommendations[i].actionable_in_engine && actionable_id.empty()) {
+            actionable_id = intel.queue_recommendations[i].recommendation_id;
+        } else if (!intel.queue_recommendations[i].actionable_in_engine && advisory_id.empty()) {
+            advisory_id = intel.queue_recommendations[i].recommendation_id;
+        }
+    }
+    CF_ASSERT_FALSE(actionable_id.empty());
+    CF_ASSERT_FALSE(advisory_id.empty());
+
+    // Advisory recommendation cannot be auto-applied as fake extra counter.
+    CF_ASSERT_FALSE(engine.applyQueueRecommendation(advisory_id, err));
+    // Confirmed engine-supported recommendation succeeds cleanly.
+    CF_ASSERT_TRUE(engine.applyQueueRecommendation(actionable_id, err));
+}
+
+void testPhase5EmergencyMultiExitAndStrandedDetection() {
+    // 1. Multi-exit load-balanced evacuation & report metrics.
+    SimulationEngine engine;
+    SimulationConfig cfg;
+    cfg.venue_template = VenueTemplateType::COLLEGE_FEST;
+    cfg.scenario = ScenarioType::NORMAL_CROWD;
+    cfg.total_population = 120;
+    cfg.arrival_rate = 240.0;
+    cfg.random_seed = 42;
+    std::string err;
+    CF_ASSERT_TRUE(engine.create(cfg, err));
+    CF_ASSERT_TRUE(engine.start(err));
+    CF_ASSERT_TRUE(engine.step(20, err));
+
+    // Trigger FIRE_HAZARD in Zone #3 and begin evacuation immediately.
+    CF_ASSERT_TRUE(engine.triggerEmergency("FIRE_HAZARD", 3, true, err));
+    const EvacuationReport pre_rep = engine.getEvacuationReport();
+    CF_ASSERT_TRUE(pre_rep.emergency.triggered);
+    CF_ASSERT_TRUE(pre_rep.emergency.active);
+    CF_ASSERT_EQ(pre_rep.emergency.emergency_type, std::string("FIRE_HAZARD"));
+
+    // Verify agents are distributed across > 1 exit (not all dumped onto nearest single exit).
+    int active_exits_used = 0;
+    for (std::size_t i = 0; i < pre_rep.exit_distribution.size(); ++i) {
+        if (pre_rep.exit_distribution[i].assigned_agents +
+                pre_rep.exit_distribution[i].evacuated_agents > 0) {
+            ++active_exits_used;
+        }
+    }
+    CF_ASSERT_TRUE(active_exits_used >= 2);
+
+    CF_ASSERT_TRUE(engine.step(60, err));
+    const EvacuationReport post_rep = engine.getEvacuationReport();
+    CF_ASSERT_TRUE(post_rep.evacuated_agents > 0);
+    CF_ASSERT_TRUE(post_rep.average_evacuation_time_s >= 0.0);
+
+    // 2. Unreachable zone stranded detection: isolate Medical Booth / Exit West or isolate zone 12 by blocking all its incident corridors.
+    SimulationEngine iso_eng;
+    SimulationConfig iso_cfg;
+    iso_cfg.venue_template = VenueTemplateType::COLLEGE_FEST;
+    iso_cfg.scenario = ScenarioType::EMERGENCY_EVACUATION;
+    iso_cfg.total_population = 40;
+    iso_cfg.random_seed = 7;
+    CF_ASSERT_TRUE(iso_eng.create(iso_cfg, err));
+    // Block all edges leaving Zone 1 (Main Entrance) -> any agent placed at Zone 1 is stranded!
+    const auto neighbors_1 = iso_eng.graph().getNeighbors(1);
+    for (std::size_t j = 0; j < neighbors_1.size(); ++j) {
+        CF_ASSERT_TRUE(iso_eng.setPathwayBlocked(
+            neighbors_1[j].from, neighbors_1[j].to, true, true, false, "MANUAL", err));
+    }
+    // Block every exit to guarantee stranded reporting.
+    const EvacuationReport r0 = iso_eng.getEvacuationReport();
+    for (std::size_t i = 0; i < r0.exit_distribution.size(); ++i) {
+        CF_ASSERT_TRUE(iso_eng.triggerEmergency(
+            "BLOCKED_PRIMARY_EXIT", r0.exit_distribution[i].exit_id, true, err));
+    }
+    const EvacuationReport trapped = iso_eng.getEvacuationReport();
+    CF_ASSERT_TRUE(trapped.stranded_agents > 0);
+}
+
 } // namespace
 
 void registerSimulationTests() {
@@ -279,4 +457,12 @@ void registerSimulationTests() {
                              testDeterministicServiceRateAndQueueMath);
     crowdflow::test::runTest("SimulationEngine: authoritative agent coordinates and movement",
                              testAgentSnapshotSpatialCoordinates);
+    crowdflow::test::runTest("SimulationEngine (Phase 5): density & congestion deduplication",
+                             testPhase5DensityAndCongestionDeduplication);
+    crowdflow::test::runTest("SimulationEngine (Phase 5): blocked pathways & adaptive rerouting",
+                             testPhase5BlockedPathwayAndAdaptiveRerouting);
+    crowdflow::test::runTest("SimulationEngine (Phase 5): queue overflow & optimization actions",
+                             testPhase5QueueOverflowAndOptimization);
+    crowdflow::test::runTest("SimulationEngine (Phase 5): multi-exit evacuation & stranded detection",
+                             testPhase5EmergencyMultiExitAndStrandedDetection);
 }

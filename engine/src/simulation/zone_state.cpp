@@ -135,11 +135,27 @@ void ZoneState::resetRuntimeState(std::size_t new_queue_capacity) {
     total_wait_time = 0.0;
     wait_sample_count = 0;
     closed = false;
+    hazardous = false;
+    arrivals_restricted = false;
+    redirect_target_zone_id = -1;
     status = ZoneStatus::OPEN;
+    inflow_count_step = 0;
+    outflow_count_step = 0;
+    inflow_rate_per_min = 0.0;
+    outflow_rate_per_min = 0.0;
+    prev_occupancy = 0;
+    occupancy_growth_rate_per_min = 0.0;
+    prev_queue_length = 0;
+    queue_growth_rate_per_min = 0.0;
+    overflow_events = 0;
+    time_above_warning_s = 0.0;
+    had_nonempty_population = false;
+    cleared_after_evac = false;
+    clear_time_s = -1.0;
 }
 
 void ZoneState::updateStatus() noexcept {
-    if (closed) {
+    if (closed || hazardous) {
         status = ZoneStatus::CLOSED;
         return;
     }

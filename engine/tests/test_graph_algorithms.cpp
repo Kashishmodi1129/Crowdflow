@@ -112,10 +112,41 @@ void testDijkstraShortestPathsAndBlocks() {
     CF_ASSERT_THROWS(dijkstra(g, 1, 999), std::invalid_argument);
 }
 
+void testWeightedDijkstraDynamicCosts() {
+    Graph g;
+    for (int id = 1; id <= 4; ++id) {
+        CF_ASSERT_TRUE(g.addVertex(id, "Z" + std::to_string(id), ZoneType::Generic, 100));
+    }
+    // Path A: 1 -> 2 -> 4 (distance 10 + 10 = 20, heavily congested load 90/100)
+    CF_ASSERT_TRUE(g.addUndirectedEdge(1, 2, 10.0, 100, 90, false));
+    CF_ASSERT_TRUE(g.addUndirectedEdge(2, 4, 10.0, 100, 90, false));
+    // Path B: 1 -> 3 -> 4 (distance 18 + 18 = 36, empty load 0/100)
+    CF_ASSERT_TRUE(g.addUndirectedEdge(1, 3, 18.0, 100, 0, false));
+    CF_ASSERT_TRUE(g.addUndirectedEdge(3, 4, 18.0, 100, 0, false));
+
+    // Unweighted Dijkstra picks 1 -> 2 -> 4 (distance 20).
+    const PathResult base = dijkstra(g, 1, 4);
+    CF_ASSERT_TRUE(base.found);
+    CF_ASSERT_EQ(base.path[1], 2);
+
+    // Weighted Dijkstra penalizes congested corridors and switches to 1 -> 3 -> 4.
+    auto cost_fn = [](const EdgeInfo& e, void*, double& out_cost) -> bool {
+        const double lr = e.capacity > 0 ? static_cast<double>(e.load) / e.capacity : 0.0;
+        out_cost = e.distance + 80.0 * lr * lr;
+        return true;
+    };
+    const PathResult adapted = dijkstraWeighted(g, 1, 4, cost_fn, nullptr);
+    CF_ASSERT_TRUE(adapted.found);
+    CF_ASSERT_EQ(adapted.path[1], 3);
+    CF_ASSERT_NEAR(adapted.total_cost, 36.0, 1e-9);
+}
+
 } // namespace
 
 void registerGraphAlgorithmTests() {
     crowdflow::test::runTest("GraphAlgorithms: BFS and DFS traversals", testBfsAndDfsTraversals);
     crowdflow::test::runTest("GraphAlgorithms: Dijkstra with blocked and disconnected paths",
                              testDijkstraShortestPathsAndBlocks);
+    crowdflow::test::runTest("GraphAlgorithms: weighted Dijkstra selects less congested path",
+                             testWeightedDijkstraDynamicCosts);
 }

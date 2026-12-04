@@ -128,6 +128,20 @@ All four core data structures in `engine/` are implemented in C++20 from scratch
 - Reconstructs both `path` (ordered vertex IDs) and `total_cost` (`infinity` and `found = false` when unreachable).
 - **Complexity**: $O((V + E) \log V)$ expected time, $O(V + E)$ space (lazy heap entries for improved distances).
 
+### Weighted Dynamic Dijkstra (`dijkstraWeighted`)
+
+- Extends canonical Dijkstra via shared internal `dijkstraCore` accepting an `EdgeCostFn` evaluator `(const EdgeInfo&, void* context, double& out_cost)`.
+- Enables real-time composite route costing combining distance, quadratic corridor load penalty, adjacent zone occupancy penalty, capacity clamping, emergency-only corridor access, and safety hazard exclusion without adding a third-party graph dependency.
+- **Complexity**: $O((V + E) \log V)$ expected time with $O(1)$ per-edge weight evaluation; $O(V + E)$ auxiliary space.
+
+### Phase 5 Applied Data-Structure Usage
+
+- **`Graph`**: venue zones/edges, live edge `load`/`blocked` state synchronization, and incident corridor blocking/reopening.
+- **`MinHeap<DijkstraNode>` & `HashTable`**: priority queue and settled/parent/distance maps in baseline & adaptive Dijkstra; $O(1)$ edge emergency-only flags, agent lookup (`agent_index_`), zone lookup (`zone_index_`), alert persistence/cooldown trackers (`alert_trackers_`), and route deduplication (`batch_decision_index`).
+- **`CircularQueue<int>`**: bounded waiting queues (`queue_capacity`) inside service zones enabling overflow & wait-time measurement, and BFS queue for connectivity/validation.
+- **`DynamicArray<T>`**: congestion history (`congestion_records_`), adaptive reroute logs (`routing_decisions_`), obstruction logs (`obstruction_events_`), and bounded 120-point trend series (`density_trends_`).
+- **Spatial Aggregation ($O(A)$)**: single linear pass bins active agents directly into a $10 \times 7$ spatial grid instead of pairwise $O(A^2)$ neighbor scans.
+
 ---
 
 ## 6. Auxiliary Value Container (`crowdflow::dsa::DynamicArray<T>`)

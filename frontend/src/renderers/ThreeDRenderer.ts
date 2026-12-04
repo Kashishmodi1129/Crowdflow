@@ -92,6 +92,7 @@ export class ThreeDRenderer implements ISimulationRenderer {
     showLabels: true,
     showPathways: true,
     showAgentIds: false,
+    showHeatmap: false,
   };
 
   private width = 800;
@@ -107,8 +108,10 @@ export class ThreeDRenderer implements ISimulationRenderer {
 
   private staticVenueGroup: THREE.Group | null = null;
   private pathwayGroup: THREE.Group | null = null;
+  private heatmapGroup: THREE.Group | null = null;
   private zoneGroup: THREE.Group | null = null;
   private crowdGroup: THREE.Group | null = null;
+  private readonly zonePadMaterials = new Map<number, { mat: THREE.MeshStandardMaterial; zoneType: string }>();
 
   private headMesh: THREE.InstancedMesh | null = null;
   private torsoMesh: THREE.InstancedMesh | null = null;
@@ -121,6 +124,8 @@ export class ThreeDRenderer implements ISimulationRenderer {
   private readonly materialsToDispose: THREE.Material[] = [];
   private readonly venueGeometries: THREE.BufferGeometry[] = [];
   private readonly venueMaterials: THREE.Material[] = [];
+  private readonly heatmapGeometries: THREE.BufferGeometry[] = [];
+  private readonly heatmapMaterials: THREE.Material[] = [];
   private readonly labelElements = new Map<number, HTMLDivElement>();
 
   private lastBuiltVenueKey = '';
@@ -230,9 +235,11 @@ export class ThreeDRenderer implements ISimulationRenderer {
 
     this.staticVenueGroup = new THREE.Group();
     this.pathwayGroup = new THREE.Group();
+    this.heatmapGroup = new THREE.Group();
+    this.heatmapGroup.visible = Boolean(this.options.showHeatmap);
     this.zoneGroup = new THREE.Group();
     this.crowdGroup = new THREE.Group();
-    scene.add(this.staticVenueGroup, this.pathwayGroup, this.zoneGroup, this.crowdGroup);
+    scene.add(this.staticVenueGroup, this.pathwayGroup, this.heatmapGroup, this.zoneGroup, this.crowdGroup);
 
     this.initInstancedCrowd(this.crowdGroup);
 
@@ -277,8 +284,14 @@ export class ThreeDRenderer implements ISimulationRenderer {
     if (this.pathwayGroup) {
       this.pathwayGroup.visible = options.showPathways;
     }
+    if (this.heatmapGroup) {
+      this.heatmapGroup.visible = Boolean(options.showHeatmap);
+    }
     if (this.labelsLayer) {
       this.labelsLayer.style.display = options.showLabels ? 'block' : 'none';
+    }
+    if (this.normalizedState) {
+      this.updateHeatmapOverlay3D(this.normalizedState);
     }
   }
 
@@ -342,10 +355,12 @@ export class ThreeDRenderer implements ISimulationRenderer {
       this.labelsLayer = null;
     }
     this.labelElements.clear();
+    this.zonePadMaterials.clear();
     this.scene = null;
     this.camera = null;
     this.staticVenueGroup = null;
     this.pathwayGroup = null;
+    this.heatmapGroup = null;
     this.zoneGroup = null;
     this.crowdGroup = null;
     this.headMesh = null;
@@ -422,10 +437,20 @@ export class ThreeDRenderer implements ISimulationRenderer {
     if (this.staticVenueGroup) this.staticVenueGroup.clear();
     if (this.pathwayGroup) this.pathwayGroup.clear();
     if (this.zoneGroup) this.zoneGroup.clear();
+    this.clearHeatmapResources();
+    this.zonePadMaterials.clear();
     for (const g of this.venueGeometries) g.dispose();
     for (const m of this.venueMaterials) m.dispose();
     this.venueGeometries.length = 0;
     this.venueMaterials.length = 0;
+  }
+
+  private clearHeatmapResources(): void {
+    if (this.heatmapGroup) this.heatmapGroup.clear();
+    for (const g of this.heatmapGeometries) g.dispose();
+    for (const m of this.heatmapMaterials) m.dispose();
+    this.heatmapGeometries.length = 0;
+    this.heatmapMaterials.length = 0;
   }
 
   private trackVenueMesh(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
@@ -495,6 +520,7 @@ export class ThreeDRenderer implements ISimulationRenderer {
       pad.position.set(pos.x, 0.11, pos.z);
       pad.receiveShadow = true;
       this.zoneGroup.add(pad);
+      this.zonePadMaterials.set(z.id, { mat: padMat, zoneType: z.zoneType });
 
       this.addZoneArchitecture(z, pos.x, pos.z);
 
@@ -586,7 +612,7 @@ export class ThreeDRenderer implements ISimulationRenderer {
     this.pathwayGroup.visible = this.options.showPathways;
 
     this.lastPathwaySignature = state.pathways
-      .map((p) => `${p.key}:${p.blocked ? 1 : 0}`)
+      .map((p) => `${p.key}:${p.status ?? (p.blocked ? 'BLOCKED' : 'OPEN')}`)
       .join('|');
 
     for (const p of state.pathways) {
@@ -597,10 +623,19 @@ export class ThreeDRenderer implements ISimulationRenderer {
       const length = Math.hypot(dx, dz);
       if (length < 0.5) continue;
 
-      const roadGeo = new THREE.BoxGeometry(length, 0.08, 2.2);
+      const status = p.status ?? (p.blocked ? 'BLOCKED' : 'OPEN');
+      const roadColor =
+        status === 'BLOCKED'
+          ? 0x7f1d1d
+          : status === 'CONGESTED'
+            ? 0x9a4a12
+            : status === 'EMERGENCY_ONLY'
+              ? 0x164e54
+              : 0x1b2636;
+      const roadGeo = new THREE.BoxGeometry(length, 0.08, status === 'CONGESTED' ? 2.6 : 2.2);
       const roadMat = new THREE.MeshStandardMaterial({
-        color: p.blocked ? 0x7f1d1d : 0x1b2636,
-        roughness: 0.9,
+        color: roadColor,
+        roughness: 0.85,
       });
       const road = this.trackVenueMesh(roadGeo, roadMat);
       road.position.set((p1.x + p2.x) / 2, 0.05, (p1.z + p2.z) / 2);
@@ -608,7 +643,7 @@ export class ThreeDRenderer implements ISimulationRenderer {
       road.receiveShadow = true;
       this.pathwayGroup.add(road);
 
-      if (p.blocked) {
+      if (p.blocked || status === 'BLOCKED') {
         const barrierGeo = new THREE.BoxGeometry(1.0, 1.2, 2.6);
         const barrierMat = new THREE.MeshStandardMaterial({ color: 0xf85149, roughness: 0.6 });
         const barrier = this.trackVenueMesh(barrierGeo, barrierMat);
@@ -620,11 +655,62 @@ export class ThreeDRenderer implements ISimulationRenderer {
     }
   }
 
+  private updateHeatmapOverlay3D(state: NormalizedSimulationState): void {
+    this.clearHeatmapResources();
+    const showHeatmap = Boolean(this.options.showHeatmap);
+    const elevT = state.thresholds?.elevated_ratio ?? 0.4;
+    const highT = state.thresholds?.high_ratio ?? 0.75;
+    const critT = state.thresholds?.critical_ratio ?? 0.95;
+
+    for (const z of state.zones) {
+      const entry = this.zonePadMaterials.get(z.id);
+      if (!entry) continue;
+      if (z.hazardous) {
+        entry.mat.color.setHex(0x991b1b);
+      } else if (showHeatmap && z.status !== 'CLOSED') {
+        if (z.occupancyRatio >= critT) entry.mat.color.setHex(0xb91c1c);
+        else if (z.occupancyRatio >= highT) entry.mat.color.setHex(0xc2410c);
+        else if (z.occupancyRatio >= elevT) entry.mat.color.setHex(0xa16207);
+        else entry.mat.color.setHex(0x166534);
+      } else {
+        entry.mat.color.setHex(getZonePadColor(entry.zoneType, z.status));
+      }
+    }
+
+    if (!this.heatmapGroup || !showHeatmap || !state.densityGrid) return;
+    for (const cell of state.densityGrid) {
+      const wp = toThreeWorldPosition(cell.x, cell.y, state.worldBounds);
+      const cellGeo = new THREE.BoxGeometry(cell.width_m * 0.88, 0.04, cell.height_m * 0.88);
+      const colorHex =
+        cell.level === 'CRITICAL'
+          ? 0xf85149
+          : cell.level === 'HIGH'
+            ? 0xf0883e
+            : cell.level === 'ELEVATED'
+              ? 0xe3b341
+              : 0x2ea043;
+      const cellMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: Math.min(0.45, 0.14 + cell.intensity * 0.32),
+        depthWrite: false,
+      });
+      this.heatmapGeometries.push(cellGeo);
+      this.heatmapMaterials.push(cellMat);
+      const tile = new THREE.Mesh(cellGeo, cellMat);
+      tile.position.set(wp.x, 0.03, wp.z);
+      this.heatmapGroup.add(tile);
+    }
+  }
+
   private syncDynamicPathwayAndZoneStates(state: NormalizedSimulationState): void {
-    const sig = state.pathways.map((p) => `${p.key}:${p.blocked ? 1 : 0}`).join('|');
+    const sig = state.pathways
+      .map((p) => `${p.key}:${p.status ?? (p.blocked ? 'BLOCKED' : 'OPEN')}`)
+      .join('|');
     if (sig !== this.lastPathwaySignature) {
       this.buildPathways(state);
     }
+    this.updateHeatmapOverlay3D(state);
     for (const z of state.zones) {
       const el = this.labelElements.get(z.id);
       if (el) {

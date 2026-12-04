@@ -18,6 +18,7 @@ export const VenueExplorerPage: React.FC = () => {
     activeSnapshot,
     configureSimulationFromZone,
     configureBlockedPathway,
+    blockPathway,
   } = useSimulation();
 
   const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
@@ -173,12 +174,22 @@ export const VenueExplorerPage: React.FC = () => {
             selectedPathway ? { ...selectedPathway, info: selectedPathwayInfo } : null
           }
           zoneNameLookup={zoneNameLookup}
+          hasLiveSession={Boolean(matchingLiveSnapshot)}
           onSelectZone={(id) => {
             setSelectedPathway(null);
             setSelectedZoneId(id);
           }}
           onConfigureZone={configureSimulationFromZone}
           onBlockPathway={configureBlockedPathway}
+          onToggleLivePathwayBlock={(fromId, toId, blocked) =>
+            void blockPathway({
+              from_zone: fromId,
+              to_zone: toId,
+              blocked,
+              bidirectional: true,
+              source: 'VENUE_EXPLORER',
+            })
+          }
         />
       </div>
     </div>

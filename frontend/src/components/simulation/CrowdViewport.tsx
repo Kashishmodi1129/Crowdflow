@@ -3,6 +3,7 @@ import {
   Box,
   Crosshair,
   Eye,
+  Flame,
   Hash,
   Maximize2,
   RotateCcw,
@@ -47,6 +48,7 @@ export const CrowdViewport: React.FC<{
     showLabels: true,
     showPathways: true,
     showAgentIds: false,
+    showHeatmap: true,
   });
 
   // Mount/switch renderer cleanly when mode or topology changes, without mutating simulation state.
@@ -168,6 +170,15 @@ export const CrowdViewport: React.FC<{
             <Route size={13} />
             Pathways
           </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${options.showHeatmap ? 'btn-primary' : ''}`}
+            aria-pressed={Boolean(options.showHeatmap)}
+            onClick={() => setOptions((o) => ({ ...o, showHeatmap: !o.showHeatmap }))}
+          >
+            <Flame size={13} />
+            Heatmap
+          </button>
           {mode !== 'THREE_D' ? (
             <button
               type="button"
@@ -208,6 +219,15 @@ export const CrowdViewport: React.FC<{
         <span>
           <i className="legend-dot" style={{ backgroundColor: '#ff7b72' }} /> Evacuating
         </span>
+        {options.showHeatmap ? (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
+            <span>· Heatmap:</span>
+            <span><i className="legend-dot" style={{ backgroundColor: '#2ea043' }} /> Normal</span>
+            <span><i className="legend-dot" style={{ backgroundColor: '#e3b341' }} /> Elevated</span>
+            <span><i className="legend-dot" style={{ backgroundColor: '#f0883e' }} /> High</span>
+            <span><i className="legend-dot" style={{ backgroundColor: '#f85149' }} /> Critical</span>
+          </span>
+        ) : null}
         <span style={{ marginLeft: 'auto', color: 'var(--text-muted)' }}>
           {mode === 'THREE_D'
             ? 'Drag to orbit · Right-drag to pan · Scroll to zoom'

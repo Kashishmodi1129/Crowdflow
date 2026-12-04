@@ -90,6 +90,30 @@ export function drawVenueBackdrop2D(
   ctx.strokeRect(tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
   ctx.restore();
 
+  // Optional spatial density heatmap layer beneath corridors & zones
+  if (options.showHeatmap && state.densityGrid && state.densityGrid.length > 0) {
+    for (const cell of state.densityGrid) {
+      const center = camera.worldToScreen(cell.x, cell.y);
+      const radiusPx = Math.max(cell.width_m, cell.height_m) * camera.scale * 0.72;
+      const colorRgb =
+        cell.level === 'CRITICAL'
+          ? '248, 81, 73'
+          : cell.level === 'HIGH'
+            ? '240, 136, 62'
+            : cell.level === 'ELEVATED'
+              ? '227, 179, 65'
+              : '46, 160, 67';
+      const grad = ctx.createRadialGradient(center.sx, center.sy, 2, center.sx, center.sy, radiusPx);
+      const alpha = Math.min(0.42, 0.12 + cell.intensity * 0.34);
+      grad.addColorStop(0, `rgba(${colorRgb}, ${alpha.toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${colorRgb}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(center.sx, center.sy, radiusPx, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   // Pathways
   if (options.showPathways) {
     for (const p of state.pathways) {
@@ -101,18 +125,45 @@ export function drawVenueBackdrop2D(
       ctx.moveTo(a.sx, a.sy);
       ctx.lineTo(b.sx, b.sy);
       const roadWidth = Math.max(2, Math.min(camera.scale * 1.4, (p.capacity / 100) * camera.scale * 0.45));
-      if (p.blocked) {
-        ctx.strokeStyle = 'rgba(248, 81, 73, 0.72)';
-        ctx.lineWidth = Math.max(2, roadWidth * 0.6);
+      if (p.blocked || p.status === 'BLOCKED') {
+        ctx.strokeStyle = 'rgba(248, 81, 73, 0.85)';
+        ctx.lineWidth = Math.max(2.5, roadWidth * 0.65);
         ctx.setLineDash([6, 5]);
+        ctx.stroke();
+
+        // Draw crisp midpoint X indicator for obstructed corridors.
+        const mx = (a.sx + b.sx) / 2;
+        const my = (a.sy + b.sy) / 2;
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#ff7b72';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(mx - 4, my - 4);
+        ctx.lineTo(mx + 4, my + 4);
+        ctx.moveTo(mx + 4, my - 4);
+        ctx.lineTo(mx - 4, my + 4);
+        ctx.stroke();
+      } else if (p.status === 'EMERGENCY_ONLY' || p.emergencyOnly) {
+        ctx.strokeStyle = 'rgba(57, 197, 207, 0.78)';
+        ctx.lineWidth = Math.max(2, roadWidth * 0.6);
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+      } else if (p.status === 'CONGESTED') {
+        ctx.strokeStyle = 'rgba(240, 136, 62, 0.72)';
+        ctx.lineWidth = Math.max(3, roadWidth * 1.15);
+        ctx.stroke();
       } else {
-        ctx.strokeStyle = p.currentLoad > 0 ? 'rgba(56, 139, 253, 0.42)' : 'rgba(52, 68, 88, 0.55)';
+        ctx.strokeStyle = p.currentLoad > 0 ? 'rgba(56, 139, 253, 0.48)' : 'rgba(52, 68, 88, 0.55)';
         ctx.lineWidth = roadWidth;
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.restore();
     }
   }
+
+  const elevT = state.thresholds?.elevated_ratio ?? 0.4;
+  const highT = state.thresholds?.high_ratio ?? 0.75;
+  const critT = state.thresholds?.critical_ratio ?? 0.95;
 
   // Zones
   for (const z of state.zones) {
@@ -121,17 +172,32 @@ export function drawVenueBackdrop2D(
     const h = z.height * camera.scale;
     const x0 = pos.sx - w / 2;
     const y0 = pos.sy - h / 2;
-    const accent = z.status === 'CLOSED' ? '#6c7a8c' : getZoneAccent(z.zoneType);
+    const accent = z.hazardous ? '#f85149' : z.status === 'CLOSED' ? '#6c7a8c' : getZoneAccent(z.zoneType);
+
+    let fill =
+      z.status === 'OVERLOADED'
+        ? 'rgba(248, 81, 73, 0.22)'
+        : z.status === 'CONGESTED'
+          ? 'rgba(210, 153, 34, 0.16)'
+          : 'rgba(17, 24, 34, 0.88)';
+    if (options.showHeatmap && !z.hazardous && z.status !== 'CLOSED') {
+      if (z.occupancyRatio >= critT) {
+        fill = 'rgba(248, 81, 73, 0.34)';
+      } else if (z.occupancyRatio >= highT) {
+        fill = 'rgba(240, 136, 62, 0.28)';
+      } else if (z.occupancyRatio >= elevT) {
+        fill = 'rgba(227, 179, 65, 0.24)';
+      } else {
+        fill = 'rgba(46, 160, 67, 0.20)';
+      }
+    } else if (z.hazardous) {
+      fill = 'rgba(248, 81, 73, 0.36)';
+    }
 
     ctx.save();
-    ctx.fillStyle =
-      z.status === 'OVERLOADED'
-        ? 'rgba(248, 81, 73, 0.16)'
-        : z.status === 'CONGESTED'
-          ? 'rgba(210, 153, 34, 0.14)'
-          : 'rgba(17, 24, 34, 0.88)';
+    ctx.fillStyle = fill;
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = z.hazardous ? 2.2 : 1.6;
     if (z.zoneType === 'EMERGENCY_EXIT' || z.status === 'CLOSED') {
       ctx.setLineDash([4, 3]);
     }

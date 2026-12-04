@@ -10,13 +10,17 @@ import { ApiClientError, CrowdflowApiClient, apiClient as defaultClient } from '
 import type {
   ActivityLogEntry,
   AppRoute,
+  BlockPathwayPayload,
+  ConfigureIntelligencePayload,
   CreateSimulationPayload,
+  EvacuationReport,
   HealthResponse,
   RecordedRunResult,
   ScenarioName,
   SimulationResults,
   SimulationSessionSummary,
   SimulationStateSnapshot,
+  TriggerEmergencyPayload,
   VenueDetailResponse,
   VenueSummary,
   VenueTemplateName,
@@ -67,6 +71,18 @@ export interface SimulationContextValue {
   fetchActiveResults: () => Promise<void>;
   deleteActiveSimulation: () => Promise<void>;
 
+  evacuationReport: EvacuationReport | null;
+  blockPathway: (payload: BlockPathwayPayload) => Promise<void>;
+  recalculateRouting: (reason?: string) => Promise<void>;
+  applyQueueRecommendation: (recommendationId: string) => Promise<void>;
+  triggerEmergency: (payload: TriggerEmergencyPayload) => Promise<void>;
+  beginEvacuation: () => Promise<void>;
+  pauseEmergency: () => Promise<void>;
+  resumeEmergency: () => Promise<void>;
+  resetEmergency: () => Promise<void>;
+  fetchEvacuationReport: () => Promise<void>;
+  configureThresholds: (payload: ConfigureIntelligencePayload) => Promise<void>;
+
   activityLog: ActivityLogEntry[];
   recordedRuns: RecordedRunResult[];
 }
@@ -113,6 +129,7 @@ export const SimulationProvider: React.FC<{
   const [activeSession, setActiveSession] = useState<SimulationSessionSummary | null>(null);
   const [activeSnapshot, setActiveSnapshot] = useState<SimulationStateSnapshot | null>(null);
   const [activeResults, setActiveResults] = useState<SimulationResults | null>(null);
+  const [evacuationReport, setEvacuationReport] = useState<EvacuationReport | null>(null);
   const [simulationBusy, setSimulationBusy] = useState<boolean>(false);
   const [autoStepping, setAutoStepping] = useState<boolean>(false);
 
@@ -320,6 +337,7 @@ export const SimulationProvider: React.FC<{
         setActiveSession(summary);
         setActiveSnapshot(summary.snapshot);
         setActiveResults(null);
+        setEvacuationReport(null);
         setSelectedVenueType(summary.venue_template);
         setConfigDraft(payload);
         await loadVenueDetail(summary.venue_template);
@@ -411,6 +429,7 @@ export const SimulationProvider: React.FC<{
     try {
       const snap = await client.resetSimulation(activeSession.simulation_id);
       setActiveResults(null);
+      setEvacuationReport(null);
       syncFromSnapshot(snap);
       appendLog('Reset', `Reset ${snap.simulation_id} to seed ${snap.random_seed}`, 'info');
     } catch (err) {
@@ -460,6 +479,7 @@ export const SimulationProvider: React.FC<{
       setActiveSession(null);
       setActiveSnapshot(null);
       setActiveResults(null);
+      setEvacuationReport(null);
       appendLog('Delete', `Deleted session ${id}`, 'warning');
     } catch (err) {
       handleError(err, 'Delete Simulation');
@@ -467,6 +487,184 @@ export const SimulationProvider: React.FC<{
       setSimulationBusy(false);
     }
   }, [activeSession, appendLog, client, handleError]);
+
+  const blockPathway = useCallback(
+    async (payload: BlockPathwayPayload) => {
+      if (!activeSession) return;
+      setSimulationBusy(true);
+      setActionError(null);
+      try {
+        const snap = await client.blockPathway(activeSession.simulation_id, payload);
+        syncFromSnapshot(snap);
+        appendLog(
+          payload.blocked ? 'Block Pathway' : 'Unblock Pathway',
+          `Pathway #${payload.from_zone} ↔ #${payload.to_zone} ${payload.blocked ? 'blocked' : 'reopened'}`,
+          payload.blocked ? 'warning' : 'success',
+        );
+      } catch (err) {
+        handleError(err, 'Pathway Operation');
+      } finally {
+        setSimulationBusy(false);
+      }
+    },
+    [activeSession, appendLog, client, handleError, syncFromSnapshot],
+  );
+
+  const recalculateRouting = useCallback(
+    async (reason = 'MANUAL_RECALCULATE') => {
+      if (!activeSession) return;
+      setSimulationBusy(true);
+      setActionError(null);
+      try {
+        const snap = await client.recalculateRouting(activeSession.simulation_id, reason);
+        syncFromSnapshot(snap);
+        appendLog('Adaptive Routing', 'Recalculated congestion-aware routes', 'info');
+      } catch (err) {
+        handleError(err, 'Recalculate Routing');
+      } finally {
+        setSimulationBusy(false);
+      }
+    },
+    [activeSession, appendLog, client, handleError, syncFromSnapshot],
+  );
+
+  const applyQueueRecommendation = useCallback(
+    async (recommendationId: string) => {
+      if (!activeSession) return;
+      setSimulationBusy(true);
+      setActionError(null);
+      try {
+        const snap = await client.applyQueueRecommendation(
+          activeSession.simulation_id,
+          recommendationId,
+        );
+        syncFromSnapshot(snap);
+        appendLog('Queue Optimization', `Applied confirmed action ${recommendationId}`, 'success');
+      } catch (err) {
+        handleError(err, 'Apply Queue Action');
+      } finally {
+        setSimulationBusy(false);
+      }
+    },
+    [activeSession, appendLog, client, handleError, syncFromSnapshot],
+  );
+
+  const fetchEvacuationReport = useCallback(async () => {
+    if (!activeSession) return;
+    try {
+      const report = await client.getEvacuationReport(activeSession.simulation_id);
+      setEvacuationReport(report);
+    } catch (err) {
+      handleError(err, 'Evacuation Report');
+    }
+  }, [activeSession, client, handleError]);
+
+  const triggerEmergency = useCallback(
+    async (payload: TriggerEmergencyPayload) => {
+      if (!activeSession) return;
+      setSimulationBusy(true);
+      setActionError(null);
+      try {
+        const snap = await client.triggerEmergency(activeSession.simulation_id, payload);
+        syncFromSnapshot(snap);
+        const rep = await client.getEvacuationReport(activeSession.simulation_id);
+        setEvacuationReport(rep);
+        appendLog(
+          'Emergency Triggered',
+          `${payload.emergency_type}${payload.affected_zone_id !== null && payload.affected_zone_id !== undefined ? ` on Zone #${payload.affected_zone_id}` : ''}`,
+          'error',
+        );
+      } catch (err) {
+        handleError(err, 'Trigger Emergency');
+      } finally {
+        setSimulationBusy(false);
+      }
+    },
+    [activeSession, appendLog, client, handleError, syncFromSnapshot],
+  );
+
+  const beginEvacuation = useCallback(async () => {
+    if (!activeSession) return;
+    setSimulationBusy(true);
+    setActionError(null);
+    try {
+      const snap = await client.beginEvacuation(activeSession.simulation_id);
+      syncFromSnapshot(snap);
+      const rep = await client.getEvacuationReport(activeSession.simulation_id);
+      setEvacuationReport(rep);
+      appendLog('Begin Evacuation', 'Multi-exit evacuation active', 'warning');
+    } catch (err) {
+      handleError(err, 'Begin Evacuation');
+    } finally {
+      setSimulationBusy(false);
+    }
+  }, [activeSession, appendLog, client, handleError, syncFromSnapshot]);
+
+  const pauseEmergency = useCallback(async () => {
+    if (!activeSession) return;
+    setAutoStepping(false);
+    setSimulationBusy(true);
+    setActionError(null);
+    try {
+      const snap = await client.pauseEmergency(activeSession.simulation_id);
+      syncFromSnapshot(snap);
+      appendLog('Pause Evacuation', 'Paused emergency simulation', 'warning');
+    } catch (err) {
+      handleError(err, 'Pause Evacuation');
+    } finally {
+      setSimulationBusy(false);
+    }
+  }, [activeSession, appendLog, client, handleError, syncFromSnapshot]);
+
+  const resumeEmergency = useCallback(async () => {
+    if (!activeSession) return;
+    setSimulationBusy(true);
+    setActionError(null);
+    try {
+      const snap = await client.resumeEmergency(activeSession.simulation_id);
+      syncFromSnapshot(snap);
+      appendLog('Resume Evacuation', 'Resumed emergency simulation', 'info');
+    } catch (err) {
+      handleError(err, 'Resume Evacuation');
+    } finally {
+      setSimulationBusy(false);
+    }
+  }, [activeSession, appendLog, client, handleError, syncFromSnapshot]);
+
+  const resetEmergency = useCallback(async () => {
+    if (!activeSession) return;
+    setAutoStepping(false);
+    setSimulationBusy(true);
+    setActionError(null);
+    try {
+      const snap = await client.resetEmergency(activeSession.simulation_id);
+      setEvacuationReport(null);
+      syncFromSnapshot(snap);
+      appendLog('Reset Emergency', 'Restored pre-emergency simulation state', 'info');
+    } catch (err) {
+      handleError(err, 'Reset Emergency');
+    } finally {
+      setSimulationBusy(false);
+    }
+  }, [activeSession, appendLog, client, handleError, syncFromSnapshot]);
+
+  const configureThresholds = useCallback(
+    async (payload: ConfigureIntelligencePayload) => {
+      if (!activeSession) return;
+      setSimulationBusy(true);
+      setActionError(null);
+      try {
+        const snap = await client.configureThresholds(activeSession.simulation_id, payload);
+        syncFromSnapshot(snap);
+        appendLog('Density Thresholds', 'Updated central density alert thresholds', 'info');
+      } catch (err) {
+        handleError(err, 'Configure Thresholds');
+      } finally {
+        setSimulationBusy(false);
+      }
+    },
+    [activeSession, appendLog, client, handleError, syncFromSnapshot],
+  );
 
   const setPlaybackSpeed = useCallback((speed: number) => {
     const safeSpeed = Math.max(0.5, Math.min(100, speed));
@@ -524,6 +722,17 @@ export const SimulationProvider: React.FC<{
     refreshActiveState,
     fetchActiveResults,
     deleteActiveSimulation,
+    evacuationReport,
+    blockPathway,
+    recalculateRouting,
+    applyQueueRecommendation,
+    triggerEmergency,
+    beginEvacuation,
+    pauseEmergency,
+    resumeEmergency,
+    resetEmergency,
+    fetchEvacuationReport,
+    configureThresholds,
     activityLog,
     recordedRuns,
   };

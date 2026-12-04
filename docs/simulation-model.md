@@ -39,16 +39,33 @@ Each zone stores:
 
 ---
 
-## 4. Pathway Model & Baseline Routing
+## 4. Pathway Model & Adaptive Weighted Routing (Phase 5)
 
-- Pathways reuse Phase 1 `dsa::Graph` edges (`distance`, `capacity`, `load`, `blocked`).
-- Edge `load` increments when an agent steps onto `(u, v)` and decrements when the agent enters `v` (or returns cleanly if `(u, v)` becomes blocked early).
-- Route planning uses **Phase 1 baseline Dijkstra** (`dsa::dijkstra`), respecting blocked edges (`edge.blocked == true`).
-- *Note:* Phase 5's adaptive congestion-aware routing algorithm is intentionally **not** implemented yet.
+- Pathways reuse Phase 1 `dsa::Graph` edges (`distance`, `capacity`, `load`, `blocked`) and expose unified statuses (`OPEN`, `CONGESTED`, `BLOCKED`, `EMERGENCY_ONLY`).
+- Walking speeds scale dynamically under heavy corridor load (`congestion_factor = max(0.35, 1.0 - 0.55 * max(0, load_ratio - 0.35))`).
+- Route planning uses custom `dsa::dijkstraWeighted` with composite edge cost:
+  $$\text{route\_cost} = w_d \cdot d + w_c \cdot d \cdot 0.04 \cdot (\text{load\_ratio})^2 + \text{capacity\_penalty} + \text{safety\_penalty}$$
+- Anti-oscillation hysteresis prevents ping-pong routing: non-blocked reroutes require `>= 12%` composite cost reduction and a `4`-tick cooldown; recalculation triggers only when congestion/obstructions occur or every `3` ticks if saturated corridors remain.
 
 ---
 
-## 5. Discrete Simulation Tick Sequence
+## 5. Density, Congestion Scoring & Queue Optimization (Phase 5)
+
+- **Occupancy vs Physical Density:** Zones report exact `occupancy_pct`; because venue templates do not model floor area in $m^2$, `density_available` is `false` and `density_per_sqm` is reported `Unavailable` (`null`), while a spatial $10 \times 7$ grid (`density_grid`) reports coordinate-space cell density in $O(A)$ time.
+- **Congestion Scoring:** $\text{score} = \min(100, \text{occ\_ratio} \cdot 65 + \text{queue\_ratio} \cdot 35)$. Alerts require consecutive persistence (`2` ticks, or `1` tick for `CRITICAL`), cooldown, and hysteresis recovery (`-10%`) to avoid duplicate per-tick spam.
+- **Queue Recommendations:** Actionable recommendations (`REDIRECT_TO_LESS_CONGESTED_POINT`, `RESTRICT_NEW_ARRIVALS`) require explicit operator confirmation; counter-staffing items remain `ADVISORY ONLY`.
+
+---
+
+## 6. Multi-Exit Evacuation Allocation & Decision-Support Limits
+
+- Candidate non-closed, non-hazardous exits are scored by weighted path cost plus current exit occupancy (`+ 35 * occ_ratio`) and cumulative assigned demand (`+ 45 * assigned_ratio`), splitting evacuees across feasible exits proportionally.
+- Unreachable agents (isolated behind blocked corridors or hazards) are marked `stranded = true` rather than fabricating egress completion.
+- Average/max evacuation times report `Unavailable` (`null`) until at least one agent completes evacuation. All evacuation metrics carry explicit decision-support simulation disclaimers.
+
+---
+
+## 7. Discrete Simulation Tick Sequence
 
 Every `advanceOneTick()` executes in deterministic order:
 1. **Scheduled Arrivals:** Accumulate `effective_arrival_rate * (dt / 60.0)` and spawn agents up to `total_population` at valid `ENTRANCE` zones.

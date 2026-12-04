@@ -134,6 +134,7 @@ export function normalizeSimulationState(
   const zones: NormalizedZone[] = rawZones.map((z) => {
     const dims = computeZoneDimensions(z.zone_type);
     const live = 'occupancy' in z;
+    const zoneAnalytics = snapshot?.intelligence?.zone_analytics?.find((za) => za.zone_id === z.id);
     return {
       id: z.id,
       name: z.name,
@@ -148,6 +149,8 @@ export function normalizeSimulationState(
       queueLength: live ? z.queue_length : 0,
       serviceRate: z.service_rate,
       status: live ? z.status : 'OPEN',
+      hazardous: zoneAnalytics?.hazardous ?? false,
+      congestionScore: zoneAnalytics?.congestion_score ?? 0,
     };
   });
 
@@ -156,6 +159,7 @@ export function normalizeSimulationState(
     zoneMap.set(z.id, z);
   }
 
+  const congestedThresh = snapshot?.intelligence?.thresholds?.pathway_congested_ratio ?? 0.65;
   const pathwayMap = new Map<string, NormalizedPathway>();
   for (const raw of rawPathways) {
     const zFrom = zoneMap.get(raw.from);
@@ -166,9 +170,19 @@ export function normalizeSimulationState(
     const b = Math.max(raw.from, raw.to);
     const key = `${a}-${b}`;
     const load = 'current_load' in raw ? raw.current_load : 0;
+    const emergencyOnly = 'emergency_only' in raw ? Boolean(raw.emergency_only) : false;
 
     const existing = pathwayMap.get(key);
     if (!existing) {
+      const cap = raw.capacity;
+      const loadRatio = cap > 0 ? load / cap : 0;
+      const status = raw.blocked
+        ? 'BLOCKED'
+        : emergencyOnly
+          ? 'EMERGENCY_ONLY'
+          : loadRatio >= congestedThresh
+            ? 'CONGESTED'
+            : 'OPEN';
       pathwayMap.set(key, {
         key,
         from: a,
@@ -178,14 +192,25 @@ export function normalizeSimulationState(
         x2: zFrom.id === a ? zTo.x : zFrom.x,
         y2: zFrom.id === a ? zTo.y : zFrom.y,
         distance: raw.distance,
-        capacity: raw.capacity,
+        capacity: cap,
         currentLoad: load,
         blocked: raw.blocked,
+        emergencyOnly,
+        status,
       });
     } else {
       existing.currentLoad += load;
       existing.capacity = Math.max(existing.capacity, raw.capacity);
       existing.blocked = existing.blocked || raw.blocked;
+      existing.emergencyOnly = existing.emergencyOnly || emergencyOnly;
+      const lr = existing.capacity > 0 ? existing.currentLoad / existing.capacity : 0;
+      existing.status = existing.blocked
+        ? 'BLOCKED'
+        : existing.emergencyOnly
+          ? 'EMERGENCY_ONLY'
+          : lr >= congestedThresh
+            ? 'CONGESTED'
+            : 'OPEN';
     }
   }
 
@@ -202,5 +227,7 @@ export function normalizeSimulationState(
     zones,
     pathways: Array.from(pathwayMap.values()),
     agents,
+    densityGrid: snapshot?.intelligence?.density_grid ?? [],
+    thresholds: snapshot?.intelligence?.thresholds,
   };
 }

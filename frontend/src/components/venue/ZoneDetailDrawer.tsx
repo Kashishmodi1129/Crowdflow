@@ -17,9 +17,11 @@ export const ZoneDetailDrawer: React.FC<{
   connectedPathways: Array<VenuePathwayTemplate | PathwaySnapshot>;
   selectedPathway: { from: number; to: number; info?: VenuePathwayTemplate | PathwaySnapshot } | null;
   zoneNameLookup: Map<number, string>;
+  hasLiveSession?: boolean;
   onSelectZone: (zoneId: number) => void;
   onConfigureZone: (venueType: VenueTemplateName, zoneId: number) => void;
   onBlockPathway: (venueType: VenueTemplateName, fromId: number, toId: number) => void;
+  onToggleLivePathwayBlock?: (fromId: number, toId: number, blocked: boolean) => void;
 }> = ({
   venueType,
   selectedZone,
@@ -27,9 +29,11 @@ export const ZoneDetailDrawer: React.FC<{
   connectedPathways,
   selectedPathway,
   zoneNameLookup,
+  hasLiveSession = false,
   onSelectZone,
   onConfigureZone,
   onBlockPathway,
+  onToggleLivePathwayBlock,
 }) => {
   if (!selectedZone && !selectedPathway) {
     return (
@@ -85,6 +89,22 @@ export const ZoneDetailDrawer: React.FC<{
                 </div>
               </div>
             </>
+          ) : null}
+          {hasLiveSession && onToggleLivePathwayBlock ? (
+            <button
+              type="button"
+              className={`btn ${info?.blocked ? '' : 'btn-danger'}`}
+              onClick={() =>
+                onToggleLivePathwayBlock(
+                  selectedPathway.from,
+                  selectedPathway.to,
+                  !(info?.blocked ?? false),
+                )
+              }
+            >
+              <ShieldAlert size={15} />
+              {info?.blocked ? 'Unblock Pathway in Live Session' : 'Block Pathway in Live Session'}
+            </button>
           ) : null}
           <button
             type="button"

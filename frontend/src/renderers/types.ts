@@ -1,7 +1,10 @@
 import type {
   AgentStateName,
+  DensityThresholds,
+  PathwayStatusName,
   SimulationStateSnapshot,
   SimulationStatus,
+  SpatialDensityCell,
   VenueDetailResponse,
   VenueTemplateName,
   VisualizationMode,
@@ -19,6 +22,7 @@ export interface RenderOptions {
   showLabels: boolean;
   showPathways: boolean;
   showAgentIds: boolean;
+  showHeatmap?: boolean;
 }
 
 export type CameraCommand = 'zoom-in' | 'zoom-out' | 'reset' | 'fit';
@@ -48,6 +52,8 @@ export interface NormalizedZone {
   queueLength: number;
   serviceRate: number;
   status: string;
+  hazardous?: boolean;
+  congestionScore?: number;
 }
 
 export interface NormalizedPathway {
@@ -62,6 +68,8 @@ export interface NormalizedPathway {
   capacity: number;
   currentLoad: number;
   blocked: boolean;
+  emergencyOnly?: boolean;
+  status?: PathwayStatusName;
 }
 
 export interface NormalizedAgent {
@@ -88,6 +96,8 @@ export interface NormalizedSimulationState {
   zones: NormalizedZone[];
   pathways: NormalizedPathway[];
   agents: NormalizedAgent[];
+  densityGrid?: SpatialDensityCell[];
+  thresholds?: DensityThresholds;
 }
 
 /**

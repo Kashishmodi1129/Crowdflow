@@ -85,6 +85,45 @@ void testProtocolMalformedAndErrorHandling() {
     CF_ASSERT_FALSE(should_exit);
 }
 
+void testProtocolPhase5IntelligenceCommands() {
+    SimulationProtocolHandler handler;
+    bool should_exit = false;
+
+    const json create_resp = json::parse(handler.handleLine(
+        R"({"command":"create","simulation_id":"p5-sim","params":{"venue_template":"COLLEGE_FEST","scenario":"NORMAL_CROWD","total_population":60,"arrival_rate":120}})",
+        should_exit));
+    CF_ASSERT_TRUE(create_resp["ok"].get<bool>());
+    CF_ASSERT_TRUE(create_resp["data"].contains("intelligence"));
+
+    CF_ASSERT_TRUE(json::parse(handler.handleLine(
+        R"({"command":"start","simulation_id":"p5-sim"})", should_exit))["ok"].get<bool>());
+    CF_ASSERT_TRUE(json::parse(handler.handleLine(
+        R"({"command":"step","simulation_id":"p5-sim","params":{"ticks":12}})", should_exit))["ok"].get<bool>());
+
+    const json block_resp = json::parse(handler.handleLine(
+        R"({"command":"block_pathway","simulation_id":"p5-sim","params":{"from_zone":1,"to_zone":2,"blocked":true,"bidirectional":true}})",
+        should_exit));
+    CF_ASSERT_TRUE(block_resp["ok"].get<bool>());
+    CF_ASSERT_TRUE(block_resp["data"]["intelligence"]["obstruction_events"].size() >= 1);
+
+    const json recalc_resp = json::parse(handler.handleLine(
+        R"({"command":"recalculate_routing","simulation_id":"p5-sim","params":{"reason":"TEST"}})",
+        should_exit));
+    CF_ASSERT_TRUE(recalc_resp["ok"].get<bool>());
+
+    const json trig_resp = json::parse(handler.handleLine(
+        R"({"command":"trigger_emergency","simulation_id":"p5-sim","params":{"emergency_type":"FIRE_HAZARD","affected_zone_id":3,"begin_immediately":true}})",
+        should_exit));
+    CF_ASSERT_TRUE(trig_resp["ok"].get<bool>());
+    CF_ASSERT_TRUE(trig_resp["data"]["intelligence"]["emergency"]["active"].get<bool>());
+
+    const json rep_resp = json::parse(handler.handleLine(
+        R"({"command":"evacuation_report","simulation_id":"p5-sim"})", should_exit));
+    CF_ASSERT_TRUE(rep_resp["ok"].get<bool>());
+    CF_ASSERT_EQ(rep_resp["data"]["simulation_id"].get<std::string>(), std::string("p5-sim"));
+    CF_ASSERT_TRUE(rep_resp["data"].contains("disclaimer"));
+}
+
 } // namespace
 
 void registerSimulationProtocolTests() {
@@ -92,4 +131,6 @@ void registerSimulationProtocolTests() {
                              testProtocolLifecycleAndSnapshots);
     crowdflow::test::runTest("SimulationProtocol: malformed input and error responses",
                              testProtocolMalformedAndErrorHandling);
+    crowdflow::test::runTest("SimulationProtocol (Phase 5): intelligence & emergency commands",
+                             testProtocolPhase5IntelligenceCommands);
 }

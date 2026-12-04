@@ -8,8 +8,20 @@ import { StatusBadge, toneForSimulationStatus } from '../components/common/Statu
 import { ZoneUtilizationChart } from '../components/charts/ZoneUtilizationChart';
 
 export const AnalyticsReportsPage: React.FC = () => {
-  const { activeResults, activeSession, fetchActiveResults, recordedRuns, setRoute } =
-    useSimulation();
+  const {
+    activeResults,
+    activeSnapshot,
+    activeSession,
+    evacuationReport,
+    fetchActiveResults,
+    recordedRuns,
+    setRoute,
+  } = useSimulation();
+
+  const intel = activeSnapshot?.intelligence ?? activeResults?.intelligence;
+  const pathways = activeSnapshot?.pathways ?? [];
+  const reroutes = intel?.routing_decisions ?? [];
+  const alerts = intel?.congestion_events ?? [];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -31,7 +43,7 @@ export const AnalyticsReportsPage: React.FC = () => {
         >
           <EmptyState
             title="No simulation results available yet"
-            description="Create, start, and step a simulation in Simulation Studio to generate real zone utilization, throughput, wait-time, and congestion analytics."
+            description="Create, start, and step a simulation in Simulation Studio to generate real zone utilization, throughput, wait-time, pathway load, and rerouting analytics."
             action={
               <button
                 type="button"
@@ -64,7 +76,7 @@ export const AnalyticsReportsPage: React.FC = () => {
             <MetricCard
               label="Peak Zone Density"
               value={`${(activeResults.metrics.maximum_zone_occupancy_ratio * 100).toFixed(1)}%`}
-              detail={`Congestion events: ${activeResults.metrics.congestion_events}`}
+              detail={`Alerts: ${alerts.length} · Reroutes: ${reroutes.length}`}
             />
           </div>
 
@@ -89,7 +101,7 @@ export const AnalyticsReportsPage: React.FC = () => {
             </Panel>
 
             <Panel
-              title="Wait Time & Service Summary"
+              title="Operational & Intelligence Summary"
               subtitle={`Simulation ${activeResults.simulation_id}`}
               actions={
                 <StatusBadge
@@ -120,18 +132,70 @@ export const AnalyticsReportsPage: React.FC = () => {
                       <td className="mono">{activeResults.metrics.throughput.toFixed(2)} agents/min</td>
                     </tr>
                     <tr>
-                      <td>Congestion Detections</td>
-                      <td className="mono">{activeResults.metrics.congestion_events}</td>
+                      <td>Congestion Alert Records</td>
+                      <td className="mono">
+                        {alerts.length} ({alerts.filter((a) => a.resolution_status === 'ACTIVE').length} active)
+                      </td>
                     </tr>
                     <tr>
-                      <td>Completion Status</td>
-                      <td className="mono">{activeResults.completed ? 'COMPLETED' : 'IN_PROGRESS'}</td>
+                      <td>Adaptive Route Changes</td>
+                      <td className="mono">{reroutes.length} decision batches</td>
+                    </tr>
+                    <tr>
+                      <td>Evacuation Completion</td>
+                      <td className="mono">
+                        {evacuationReport
+                          ? `${evacuationReport.completion_pct.toFixed(1)}% (${
+                              evacuationReport.average_evacuation_time_s !== null
+                                ? `${evacuationReport.average_evacuation_time_s.toFixed(1)}s avg`
+                                : 'avg time unavailable'
+                            })`
+                          : intel?.emergency.triggered
+                            ? `${intel.emergency.route_changes_count} evac reroutes`
+                            : 'N/A (Normal Ops)'}
+                      </td>
                     </tr>
                   </tbody>
                 </table>
               </div>
             </Panel>
           </div>
+
+          {pathways.length > 0 ? (
+            <Panel title="Pathway Utilization Breakdown" subtitle="Live C++ corridor loads & status">
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Corridor</th>
+                      <th>Load / Capacity</th>
+                      <th>Load Ratio</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pathways.slice(0, 16).map((p) => (
+                      <tr key={`${p.from}-${p.to}`}>
+                        <td className="mono">
+                          #{p.from} → #{p.to}
+                        </td>
+                        <td className="mono">
+                          {p.current_load}/{p.capacity}
+                        </td>
+                        <td className="mono">{(p.load_ratio * 100).toFixed(1)}%</td>
+                        <td>
+                          <StatusBadge
+                            label={p.status ?? (p.blocked ? 'BLOCKED' : 'OPEN')}
+                            tone={p.blocked ? 'red' : p.status === 'CONGESTED' ? 'orange' : 'green'}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          ) : null}
         </>
       )}
 

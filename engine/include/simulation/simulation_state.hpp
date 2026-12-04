@@ -2,6 +2,7 @@
 
 #include "common/dynamic_array.hpp"
 #include "simulation/agent.hpp"
+#include "simulation/intelligence_types.hpp"
 #include "simulation/pathway_state.hpp"
 #include "simulation/simulation_config.hpp"
 #include "simulation/zone_state.hpp"
@@ -68,6 +69,7 @@ struct SimulationStateSnapshot {
     dsa::DynamicArray<ZoneSnapshot> zones;
     dsa::DynamicArray<PathwayState> pathways;
     SimulationMetrics metrics{};
+    IntelligenceSnapshot intelligence{};
 };
 
 struct SimulationResults {
@@ -82,6 +84,7 @@ struct SimulationResults {
     bool completed = false;
     SimulationMetrics metrics{};
     dsa::DynamicArray<ZoneSnapshot> zones;
+    IntelligenceSnapshot intelligence{};
 };
 
 } // namespace crowdflow::sim

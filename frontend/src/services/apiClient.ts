@@ -1,11 +1,16 @@
 import { API_BASE_URL } from '../config/env';
 import type {
+  BlockPathwayPayload,
+  ConfigureIntelligencePayload,
   CreateSimulationPayload,
   DeleteSimulationResponse,
+  EvacuationReport,
   HealthResponse,
+  IntelligenceSnapshot,
   SimulationResults,
   SimulationSessionSummary,
   SimulationStateSnapshot,
+  TriggerEmergencyPayload,
   VenueDetailResponse,
   VenueListResponse,
   VenueTemplateName,
@@ -197,6 +202,111 @@ export class CrowdflowApiClient {
     return this.request<DeleteSimulationResponse>(
       `/api/v1/simulations/${encodeURIComponent(simulationId)}`,
       { method: 'DELETE' },
+    );
+  }
+
+  getIntelligence(simulationId: string): Promise<IntelligenceSnapshot> {
+    return this.request<IntelligenceSnapshot>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/intelligence`,
+    );
+  }
+
+  blockPathway(
+    simulationId: string,
+    payload: BlockPathwayPayload,
+  ): Promise<SimulationStateSnapshot> {
+    return this.request<SimulationStateSnapshot>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/pathways/block`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  recalculateRouting(
+    simulationId: string,
+    reason = 'MANUAL_RECALCULATE',
+  ): Promise<SimulationStateSnapshot> {
+    return this.request<SimulationStateSnapshot>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/routing/recalculate`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      },
+    );
+  }
+
+  applyQueueRecommendation(
+    simulationId: string,
+    recommendationId: string,
+  ): Promise<SimulationStateSnapshot> {
+    return this.request<SimulationStateSnapshot>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/queues/recommendations/apply`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ recommendation_id: recommendationId }),
+      },
+    );
+  }
+
+  triggerEmergency(
+    simulationId: string,
+    payload: TriggerEmergencyPayload,
+  ): Promise<SimulationStateSnapshot> {
+    return this.request<SimulationStateSnapshot>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/emergency/trigger`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
+  beginEvacuation(simulationId: string): Promise<SimulationStateSnapshot> {
+    return this.request<SimulationStateSnapshot>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/emergency/begin`,
+      { method: 'POST' },
+    );
+  }
+
+  pauseEmergency(simulationId: string): Promise<SimulationStateSnapshot> {
+    return this.request<SimulationStateSnapshot>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/emergency/pause`,
+      { method: 'POST' },
+    );
+  }
+
+  resumeEmergency(simulationId: string): Promise<SimulationStateSnapshot> {
+    return this.request<SimulationStateSnapshot>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/emergency/resume`,
+      { method: 'POST' },
+    );
+  }
+
+  resetEmergency(simulationId: string): Promise<SimulationStateSnapshot> {
+    return this.request<SimulationStateSnapshot>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/emergency/reset`,
+      { method: 'POST' },
+    );
+  }
+
+  getEvacuationReport(simulationId: string): Promise<EvacuationReport> {
+    return this.request<EvacuationReport>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/emergency/report`,
+    );
+  }
+
+  configureThresholds(
+    simulationId: string,
+    payload: ConfigureIntelligencePayload,
+  ): Promise<SimulationStateSnapshot> {
+    return this.request<SimulationStateSnapshot>(
+      `/api/v1/simulations/${encodeURIComponent(simulationId)}/intelligence/thresholds`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
     );
   }
 }

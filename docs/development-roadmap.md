@@ -43,12 +43,11 @@ Crowdflow is developed incrementally across six phases. Each phase builds on ver
 
 ---
 
-## Phase 5 — Heatmaps, Adaptive Routing, and Emergency Evacuation (**Planned**)
+## Phase 5 — Heatmaps, Adaptive Routing, and Emergency Evacuation (**Implemented**)
 
-- Add dynamic green/yellow/orange/red occupancy heatmap and directional flow heatmap overlays.
-- Implement live occupancy, crowd count, queue metrics, congestion detection, and queue optimization analytics.
-- Implement adaptive congestion-aware routing that dynamically weighs corridor load/capacity and handles blocked exits and emergency evacuation rerouting.
-- Add side-by-side scenario comparison analytics.
+- Implemented $O(A)$ spatial density grid, zone occupancy/flow/speed telemetry, configurable Green/Yellow/Orange/Red thresholds, and thermal overlays across Stickman 2D, Particle 2D, and 3D Low-Poly viewports.
+- Implemented persistence-filtered congestion alert engine, custom `dijkstraWeighted` route-cost optimization with anti-oscillation hysteresis, manual/emergency corridor blocking (`OPEN` / `CONGESTED` / `BLOCKED` / `EMERGENCY_ONLY`), confirmed queue redistribution actions, and balanced multi-exit evacuation analytics with stranded-agent tracking and **Routing & Pathways** dashboard.
+- Verified with expanded C++ DSA/simulation tests, FastAPI integration tests (`13/13`), frontend Vitest checks (`12/12`), 100–2,000 agent benchmarks, and headless Chrome E2E verification.
 
 ---
 

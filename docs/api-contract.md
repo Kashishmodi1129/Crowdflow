@@ -129,6 +129,21 @@ Error:
 | `GET` | `/api/v1/simulations/{simulation_id}/state` | Retrieve current state snapshot |
 | `GET` | `/api/v1/simulations/{simulation_id}/results` | Retrieve final or in-progress results summary |
 | `DELETE` | `/api/v1/simulations/{simulation_id}` | Shut down C++ child process and destroy session |
+| `GET` | `/api/v1/simulations/{simulation_id}/intelligence` | Retrieve full Phase 5 intelligence snapshot |
+| `GET` | `/api/v1/simulations/{simulation_id}/heatmap` | Retrieve density thresholds, zone analytics, grid cells, trends & alerts |
+| `GET` | `/api/v1/simulations/{simulation_id}/congestion` | Retrieve active and resolved congestion alert records |
+| `GET` | `/api/v1/simulations/{simulation_id}/routing` | Retrieve pathway statuses, cost model, reroutes, and obstructions |
+| `POST` | `/api/v1/simulations/{simulation_id}/routing/recalculate` | Force adaptive weighted-Dijkstra route recalculation |
+| `POST` | `/api/v1/simulations/{simulation_id}/pathways/block` | Block, unblock, or mark corridor emergency-only (`422` on invalid IDs) |
+| `GET` | `/api/v1/simulations/{simulation_id}/queues` | Retrieve service-point queue analytics and optimization recommendations |
+| `POST` | `/api/v1/simulations/{simulation_id}/queues/recommendations/apply` | Execute operator-confirmed queue redistribution or arrival throttle |
+| `POST` | `/api/v1/simulations/{simulation_id}/emergency/trigger` | Trigger emergency scenario (`FIRE_HAZARD`, `BLOCKED_PRIMARY_EXIT`, etc.) |
+| `POST` | `/api/v1/simulations/{simulation_id}/emergency/begin` | Activate balanced multi-exit evacuation wave |
+| `POST` | `/api/v1/simulations/{simulation_id}/emergency/pause` | Pause active emergency evacuation |
+| `POST` | `/api/v1/simulations/{simulation_id}/emergency/resume` | Resume paused emergency evacuation |
+| `POST` | `/api/v1/simulations/{simulation_id}/emergency/reset` | Restore simulation to pre-emergency configuration & seed |
+| `GET` | `/api/v1/simulations/{simulation_id}/emergency/report` | Generate structured `EvacuationReport` with disclaimer & clearance times |
+| `POST` | `/api/v1/simulations/{simulation_id}/intelligence/thresholds` | Update central density threshold percentages |
 
 ---
 

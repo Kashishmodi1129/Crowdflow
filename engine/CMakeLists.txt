@@ -50,13 +50,14 @@ if(NOT nlohmann_json_FOUND)
     FetchContent_MakeAvailable(nlohmann_json)
 endif()
 
-# Phase 2: Crowd Simulation Engine and Protocol Library
+# Phase 2/5: Crowd Simulation Engine, Intelligence & Protocol Library
 add_library(crowdflow_simulation STATIC
     src/simulation/agent.cpp
     src/simulation/zone_state.cpp
     src/simulation/simulation_config.cpp
     src/simulation/venue_template.cpp
     src/simulation/simulation_engine.cpp
+    src/simulation/simulation_intelligence.cpp
     src/simulation/simulation_protocol.cpp
 )
 

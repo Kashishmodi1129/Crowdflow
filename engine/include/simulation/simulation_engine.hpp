@@ -4,11 +4,13 @@
 #include "graph/graph.hpp"
 #include "hash_table/hash_table.hpp"
 #include "simulation/agent.hpp"
+#include "simulation/intelligence_types.hpp"
 #include "simulation/simulation_config.hpp"
 #include "simulation/simulation_state.hpp"
 #include "simulation/venue_template.hpp"
 #include "simulation/zone_state.hpp"
 
+#include <cstdint>
 #include <string>
 
 namespace crowdflow::sim {
@@ -43,6 +45,32 @@ public:
 
     [[nodiscard]] SimulationStateSnapshot getStateSnapshot() const;
     [[nodiscard]] SimulationResults getFinalResults() const;
+    [[nodiscard]] IntelligenceSnapshot getIntelligenceSnapshot() const;
+    [[nodiscard]] EvacuationReport getEvacuationReport() const;
+
+    // Phase 5 operational controls (all authoritative mutations occur inside C++).
+    bool setPathwayBlocked(int from_zone,
+                           int to_zone,
+                           bool blocked,
+                           bool bidirectional,
+                           bool emergency_only,
+                           const std::string& source,
+                           std::string& error_message);
+    bool recalculateAdaptiveRoutes(const std::string& trigger_reason, std::string& error_message);
+    bool applyQueueRecommendation(const std::string& recommendation_id, std::string& error_message);
+    bool triggerEmergency(const std::string& emergency_type,
+                          int affected_zone_id,
+                          bool begin_immediately,
+                          std::string& error_message);
+    bool beginEvacuation(std::string& error_message);
+    bool resetEmergency(std::string& error_message);
+    void setDensityThresholds(const DensityThresholds& thresholds) noexcept {
+        thresholds_ = thresholds;
+    }
+    void setRouteCostModel(const RouteCostModel& model) noexcept {
+        route_cost_model_ = model;
+    }
+    [[nodiscard]] bool isEdgeEmergencyOnly(int from_zone, int to_zone) const noexcept;
 
     // Inspection helpers for tests and demos.
     [[nodiscard]] const ZoneState* findZone(int zone_id) const noexcept;
@@ -50,6 +78,13 @@ public:
     [[nodiscard]] const dsa::Graph& graph() const noexcept { return graph_; }
 
 private:
+    struct AlertTracker {
+        int consecutive_ticks = 0;
+        int cooldown_remaining = 0;
+        bool active = false;
+        std::size_t record_index = 0;
+    };
+
     bool initializeFromConfig(const SimulationConfig& config, std::string& error_message);
     void applyScenarioSetup();
     void advanceOneTick();
@@ -61,13 +96,49 @@ private:
     void updateZoneStatusesAndEvents();
     void checkCompletion();
 
+    // Phase 5 intelligence pipeline (implemented in simulation_intelligence.cpp).
+    void resetIntelligenceState();
+    void updateFlowAndTrendTelemetry(double dt_seconds);
+    void updateCongestionDetection(double dt_seconds);
+    void evaluateZoneAlert(const std::string& key,
+                           const ZoneState& z,
+                           bool triggered,
+                           const std::string& severity,
+                           const std::string& reason_code,
+                           const std::string& explanation,
+                           const std::string& response,
+                           double score);
+    void evaluatePathwayAlert(const std::string& key,
+                              const dsa::EdgeInfo& edge,
+                              bool triggered,
+                              const std::string& severity,
+                              const std::string& reason_code,
+                              const std::string& explanation,
+                              const std::string& response,
+                              double score);
+    void resolveAlertByKey(const std::string& key);
+    void updateAdaptiveRouting(const std::string& trigger_reason, bool force_recalc);
+    void refreshQueueRecommendations();
+    void updateZoneClearanceTracking();
+
     [[nodiscard]] int selectEntranceZoneId();
     [[nodiscard]] int selectInitialDestinationZoneId(int entrance_id);
     [[nodiscard]] int selectFallbackServiceZoneId(int excluded_zone_id);
     [[nodiscard]] int selectNearestReachableExit(int from_zone_id, double& out_cost) const;
-    bool planRouteForAgent(Agent& agent, int target_zone_id);
+    [[nodiscard]] int selectBalancedEvacuationExit(
+        int from_zone_id,
+        int priority,
+        const dsa::HashTable<int, int>& assigned_counts,
+        double& out_cost) const;
+    bool planRouteForAgent(Agent& agent, int target_zone_id, bool use_adaptive = false);
+    [[nodiscard]] double computeRouteCost(const dsa::DynamicArray<int>& route, int priority) const;
+    [[nodiscard]] double computeRouteDistance(const dsa::DynamicArray<int>& route) const;
     void redirectAgentsFromClosedZone(int closed_zone_id);
     void triggerEmergencyEvacuation();
+
+    [[nodiscard]] static std::uint64_t encodeEdgeKey(int from_zone, int to_zone) noexcept;
+    [[nodiscard]] dsa::DynamicArray<SpatialDensityCell> buildSpatialDensityGrid() const;
+    [[nodiscard]] dsa::DynamicArray<ZoneAnalyticsSnapshot> buildZoneAnalytics() const;
 
     ZoneState* getMutableZone(int zone_id) noexcept;
     const ZoneState* getZone(int zone_id) const noexcept;
@@ -98,6 +169,26 @@ private:
     dsa::DynamicArray<int> entrance_ids_;
     dsa::DynamicArray<int> exit_ids_;
     dsa::DynamicArray<int> activity_ids_;
+
+    // Phase 5 intelligence & evacuation state.
+    DensityThresholds thresholds_{};
+    RouteCostModel route_cost_model_{};
+    dsa::HashTable<std::uint64_t, bool> emergency_only_edges_;
+    dsa::HashTable<std::string, AlertTracker> alert_trackers_;
+    dsa::DynamicArray<CongestionEventRecord> congestion_records_;
+    dsa::DynamicArray<RoutingDecisionRecord> routing_decisions_;
+    dsa::DynamicArray<ObstructionEventRecord> obstruction_events_;
+    dsa::DynamicArray<QueueRecommendation> queue_recommendations_;
+    dsa::DynamicArray<DensityTrendSample> density_trends_;
+    dsa::HashTable<std::string, bool> applied_recommendations_;
+
+    int next_alert_seq_ = 1;
+    int next_routing_seq_ = 1;
+    int next_obstruction_seq_ = 1;
+    bool congestion_detected_since_recalc_ = false;
+
+    EmergencyStateSnapshot emergency_state_{};
+    ScenarioType pre_emergency_scenario_ = ScenarioType::NORMAL_CROWD;
 };
 
 } // namespace crowdflow::sim
