@@ -1,127 +1,145 @@
 import React from 'react';
 import {
-  FileBarChart2,
   Pause,
   Play,
-  RefreshCw,
   RotateCcw,
   StepForward,
   Trash2,
 } from 'lucide-react';
 import type { SimulationStatus } from '../../types/api';
 
+const SPEED_OPTIONS = [0.5, 1, 2, 5, 10];
+
 export const PlaybackControls: React.FC<{
   status: SimulationStatus | null;
   busy: boolean;
   autoStepping: boolean;
+  speed: number;
+  simulationTime: number;
+  durationSeconds: number;
+  elapsedTicks: number;
   onStart: () => void;
   onPause: () => void;
   onResume: () => void;
   onStep: (ticks: number) => void;
   onReset: () => void;
-  onRefreshState: () => void;
-  onLoadResults: () => void;
   onDelete: () => void;
   onToggleAutoStep: () => void;
+  onChangeSpeed: (speed: number) => void;
 }> = ({
   status,
   busy,
   autoStepping,
+  speed,
+  simulationTime,
+  durationSeconds,
+  elapsedTicks,
   onStart,
   onPause,
   onResume,
   onStep,
   onReset,
-  onRefreshState,
-  onLoadResults,
   onDelete,
   onToggleAutoStep,
+  onChangeSpeed,
 }) => {
   const hasSession = status !== null;
+  const pct = durationSeconds > 0 ? Math.min(100, (simulationTime / durationSeconds) * 100) : 0;
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-      {status === 'CREATED' ? (
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={onStart}>
-          <Play size={14} />
-          Start
-        </button>
-      ) : null}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+          {status === 'CREATED' ? (
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={onStart}>
+              <Play size={13} />
+              Start
+            </button>
+          ) : null}
 
-      {status === 'RUNNING' ? (
-        <>
+          {status === 'RUNNING' ? (
+            <>
+              <button
+                type="button"
+                className={`btn ${autoStepping ? 'btn-active' : 'btn-primary'}`}
+                disabled={busy}
+                onClick={onToggleAutoStep}
+              >
+                <Play size={13} />
+                {autoStepping ? 'Playing' : 'Play'}
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={onPause}>
+                <Pause size={13} />
+                Pause
+              </button>
+            </>
+          ) : null}
+
+          {status === 'PAUSED' ? (
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={onResume}>
+              <Play size={13} />
+              Resume
+            </button>
+          ) : null}
+
           <button
             type="button"
-            className={`btn ${autoStepping ? 'btn-primary' : ''}`}
-            disabled={busy}
-            onClick={onToggleAutoStep}
+            className="btn"
+            disabled={!hasSession || busy || status === 'PAUSED' || status === 'COMPLETED'}
+            onClick={() => onStep(1)}
           >
-            <Play size={14} />
-            {autoStepping ? 'Auto-Stepping (On)' : 'Auto-Step'}
+            <StepForward size={13} />
+            Step +1
           </button>
-          <button type="button" className="btn" disabled={busy} onClick={onPause}>
-            <Pause size={14} />
-            Pause
+
+          <button
+            type="button"
+            className="btn"
+            disabled={!hasSession || busy || status === 'PAUSED' || status === 'COMPLETED'}
+            onClick={() => onStep(10)}
+          >
+            <StepForward size={13} />
+            Step +10
           </button>
-        </>
-      ) : null}
 
-      {status === 'PAUSED' ? (
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={onResume}>
-          <Play size={14} />
-          Resume
-        </button>
-      ) : null}
+          <button type="button" className="btn" disabled={!hasSession || busy} onClick={onReset}>
+            <RotateCcw size={13} />
+            Reset
+          </button>
 
-      <button
-        type="button"
-        className="btn"
-        disabled={!hasSession || busy || status === 'PAUSED' || status === 'COMPLETED'}
-        onClick={() => onStep(1)}
-      >
-        <StepForward size={14} />
-        Step +1
-      </button>
+          {hasSession ? (
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={onDelete}>
+              <Trash2 size={13} />
+              Clear
+            </button>
+          ) : null}
+        </div>
 
-      <button
-        type="button"
-        className="btn"
-        disabled={!hasSession || busy || status === 'PAUSED' || status === 'COMPLETED'}
-        onClick={() => onStep(10)}
-      >
-        <StepForward size={14} />
-        Step +10
-      </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span className="sim-select-label">Speed</span>
+          <div className="segmented" role="group" aria-label="Simulation speed">
+            {SPEED_OPTIONS.map((sp) => (
+              <button
+                key={sp}
+                type="button"
+                className={`segmented-btn ${Math.abs(speed - sp) < 0.05 ? 'active' : ''}`}
+                onClick={() => onChangeSpeed(sp)}
+              >
+                {sp}x
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
 
-      <button
-        type="button"
-        className="btn"
-        disabled={!hasSession || busy || status === 'PAUSED' || status === 'COMPLETED'}
-        onClick={() => onStep(30)}
-      >
-        <StepForward size={14} />
-        Step +30
-      </button>
-
-      <button type="button" className="btn" disabled={!hasSession || busy} onClick={onReset}>
-        <RotateCcw size={14} />
-        Reset
-      </button>
-
-      <button type="button" className="btn" disabled={!hasSession || busy} onClick={onRefreshState}>
-        <RefreshCw size={14} />
-        Refresh State
-      </button>
-
-      <button type="button" className="btn" disabled={!hasSession || busy} onClick={onLoadResults}>
-        <FileBarChart2 size={14} />
-        Results
-      </button>
-
-      <button type="button" className="btn btn-danger" disabled={!hasSession || busy} onClick={onDelete}>
-        <Trash2 size={14} />
-        Delete Session
-      </button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="progress-track" style={{ flex: 1 }}>
+          <div className="progress-fill" style={{ width: `${pct}%` }} />
+        </div>
+        <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)', minWidth: 165, textAlign: 'right' }}>
+          t = {simulationTime.toFixed(1)}s / {durationSeconds.toFixed(0)}s · {elapsedTicks} ticks
+        </span>
+      </div>
     </div>
   );
 };

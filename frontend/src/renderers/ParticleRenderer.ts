@@ -1,23 +1,21 @@
-import type {
-  SimulationStateSnapshot,
-  VenueDetailResponse,
-} from '../types/api';
+import type { AgentStateName, SimulationStateSnapshot, VenueDetailResponse } from '../types/api';
 import { drawVenueBackdrop2D, getAgentStateColor } from './canvasBackdrop';
 import { ViewportCamera2D } from './coordinates';
-import { AgentInterpolator } from './interpolator';
+import { AgentInterpolator, type InterpolatedAgent } from './interpolator';
 import { normalizeSimulationState } from './normalizer';
 import type {
   CameraCommand,
   ISimulationRenderer,
   NormalizedSimulationState,
   RenderOptions,
+  RenderPerformanceStats,
   RendererCapabilities,
 } from './types';
 
 /**
  * 2D HTML Canvas Particle / Dot Renderer:
- * High-contrast particle visualization emphasizing crowd clusters, density,
- * motion trails, and directional flow vectors without stickman geometry.
+ * Batched high-density particle visualization highlighting flow vectors,
+ * short motion trails, and restrained state colors without per-agent path churn.
  */
 export class ParticleRenderer implements ISimulationRenderer {
   private canvas: HTMLCanvasElement | null = null;
@@ -25,7 +23,10 @@ export class ParticleRenderer implements ISimulationRenderer {
   private topology: VenueDetailResponse | null = null;
   private lastSnapshot: SimulationStateSnapshot | null = null;
   private normalizedState: NormalizedSimulationState | null = null;
-  private readonly interpolator = new AgentInterpolator(260);
+  private readonly interpolator = new AgentInterpolator(260, {
+    adaptiveCadence: true,
+    trackTrails: true,
+  });
   private readonly camera = new ViewportCamera2D();
 
   private options: RenderOptions = {
@@ -36,13 +37,32 @@ export class ParticleRenderer implements ISimulationRenderer {
 
   private width = 800;
   private height = 500;
+  private currentDpr = 1;
   private hasFittedOnce = false;
   private rafId: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
 
   private isDragging = false;
+  private dragMovedPx = 0;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private downPointerX = 0;
+  private downPointerY = 0;
+
+  private lastFrameTs = 0;
+  private lastPerfReportTs = 0;
+  private readonly frameDeltas: number[] = [];
+
+  private readonly stateBuckets: Record<AgentStateName, InterpolatedAgent[]> = {
+    ARRIVING: [],
+    WAITING: [],
+    QUEUED: [],
+    MOVING: [],
+    SERVICING: [],
+    EXITING: [],
+    EVACUATING: [],
+    COMPLETED: [],
+  };
 
   getCapabilities(): RendererCapabilities {
     return {
@@ -99,6 +119,7 @@ export class ParticleRenderer implements ISimulationRenderer {
     this.normalizedState = normalizeSimulationState(snapshot, this.topology);
     if (this.normalizedState) {
       this.interpolator.updateSnapshot(this.normalizedState, performance.now());
+      this.updateAdaptiveResolution(this.normalizedState.agents.length);
       if (!this.hasFittedOnce || venueChanged) {
         this.camera.fitToBounds(this.normalizedState.worldBounds, this.width, this.height);
         this.hasFittedOnce = true;
@@ -126,14 +147,7 @@ export class ParticleRenderer implements ISimulationRenderer {
     if (width <= 0 || height <= 0) return;
     this.width = Math.round(width);
     this.height = Math.round(height);
-    if (this.canvas) {
-      const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
-      this.canvas.width = Math.round(this.width * dpr);
-      this.canvas.height = Math.round(this.height * dpr);
-      if (this.ctx) {
-        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-    }
+    this.applyCanvasBufferScale(this.normalizedState?.agents.length ?? 0);
     if (!this.hasFittedOnce && this.normalizedState) {
       this.camera.fitToBounds(this.normalizedState.worldBounds, this.width, this.height);
       this.hasFittedOnce = true;
@@ -156,6 +170,8 @@ export class ParticleRenderer implements ISimulationRenderer {
     }
     this.ctx = null;
     this.hasFittedOnce = false;
+    this.frameDeltas.length = 0;
+    this.lastFrameTs = 0;
     this.interpolator.reset();
   }
 
@@ -167,10 +183,38 @@ export class ParticleRenderer implements ISimulationRenderer {
     };
   }
 
+  private targetDpr(agentCount: number): number {
+    const raw = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    if (agentCount > 650) return 1;
+    if (agentCount > 300) return Math.min(1.25, raw);
+    return Math.min(2, raw);
+  }
+
+  private updateAdaptiveResolution(agentCount: number): void {
+    const nextDpr = this.targetDpr(agentCount);
+    if (Math.abs(nextDpr - this.currentDpr) > 0.05) {
+      this.applyCanvasBufferScale(agentCount);
+    }
+  }
+
+  private applyCanvasBufferScale(agentCount: number): void {
+    if (!this.canvas) return;
+    const dpr = this.targetDpr(agentCount);
+    this.currentDpr = dpr;
+    this.canvas.width = Math.round(this.width * dpr);
+    this.canvas.height = Math.round(this.height * dpr);
+    if (this.ctx) {
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+
   private onPointerDown = (e: PointerEvent): void => {
     this.isDragging = true;
+    this.dragMovedPx = 0;
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
+    this.downPointerX = e.clientX;
+    this.downPointerY = e.clientY;
     if (this.canvas) this.canvas.style.cursor = 'grabbing';
   };
 
@@ -178,14 +222,31 @@ export class ParticleRenderer implements ISimulationRenderer {
     if (!this.isDragging) return;
     const dx = e.clientX - this.lastPointerX;
     const dy = e.clientY - this.lastPointerY;
+    this.dragMovedPx = Math.max(
+      this.dragMovedPx,
+      Math.hypot(e.clientX - this.downPointerX, e.clientY - this.downPointerY),
+    );
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
     this.camera.panBy(dx, dy);
   };
 
-  private onPointerUp = (): void => {
+  private onPointerUp = (e: PointerEvent): void => {
+    const wasClick = this.isDragging && this.dragMovedPx < 5;
     this.isDragging = false;
     if (this.canvas) this.canvas.style.cursor = 'grab';
+
+    if (wasClick && this.canvas && this.normalizedState && this.options.onSelectZone) {
+      const rect = this.canvas.getBoundingClientRect();
+      const { wx, wy } = this.camera.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      for (let i = 0; i < this.normalizedState.zones.length; i++) {
+        const z = this.normalizedState.zones[i];
+        if (Math.abs(wx - z.x) <= z.width / 2 && Math.abs(wy - z.y) <= z.height / 2) {
+          this.options.onSelectZone(z.id);
+          break;
+        }
+      }
+    }
   };
 
   private onWheel = (e: WheelEvent): void => {
@@ -214,10 +275,48 @@ export class ParticleRenderer implements ISimulationRenderer {
 
   private startLoop(): void {
     const tick = (nowMs: number) => {
+      if (this.lastFrameTs > 0) {
+        const dt = nowMs - this.lastFrameTs;
+        if (dt > 0 && dt < 2000) {
+          this.frameDeltas.push(dt);
+          if (this.frameDeltas.length > 60) {
+            this.frameDeltas.shift();
+          }
+        }
+      }
+      this.lastFrameTs = nowMs;
+
       this.drawFrame(nowMs);
+      this.emitPerformanceStats(nowMs);
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
+  }
+
+  private emitPerformanceStats(nowMs: number): void {
+    if (!this.options.onPerformanceUpdate || nowMs - this.lastPerfReportTs < 500 || this.frameDeltas.length < 3) {
+      return;
+    }
+    this.lastPerfReportTs = nowMs;
+    const sorted = [...this.frameDeltas].sort((a, b) => a - b);
+    const p50 = sorted[Math.floor((sorted.length - 1) * 0.5)];
+    const p95 = sorted[Math.floor((sorted.length - 1) * 0.95)];
+    const avg = sorted.reduce((acc, v) => acc + v, 0) / sorted.length;
+    const agentCount = this.interpolator.getActiveCount();
+    const qualityTier: RenderPerformanceStats['qualityTier'] =
+      agentCount > 650 ? 'ADAPTIVE' : agentCount > 300 ? 'BALANCED' : 'HIGH';
+    const memPerf = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+    const jsHeapMb = memPerf ? Math.round((memPerf.usedJSHeapSize / (1024 * 1024)) * 10) / 10 : null;
+
+    this.options.onPerformanceUpdate({
+      mode: 'PARTICLE_2D',
+      fps: avg > 0 ? Math.round((1000 / avg) * 10) / 10 : 0,
+      frameP50Ms: Math.round(p50 * 10) / 10,
+      frameP95Ms: Math.round(p95 * 10) / 10,
+      agentCount,
+      qualityTier,
+      jsHeapMb,
+    });
   }
 
   private drawFrame(nowMs: number): void {
@@ -227,90 +326,118 @@ export class ParticleRenderer implements ISimulationRenderer {
 
     const isPaused = this.normalizedState.simulationStatus === 'PAUSED';
     const agents = this.interpolator.sample(nowMs, isPaused);
-    const dotRadius = Math.max(2.3, Math.min(5.2, this.camera.scale * 0.42));
+    const count = agents.length;
+    if (count === 0) return;
 
-    // Pass 1: Soft cluster density discs to highlight crowd density naturally
-    ctx.save();
-    for (let i = 0; i < agents.length; i++) {
-      const a = agents[i];
-      const { sx, sy } = this.camera.worldToScreen(a.x, a.y);
-      if (sx < -25 || sx > this.width + 25 || sy < -25 || sy > this.height + 25) continue;
-      ctx.fillStyle =
-        a.state === 'EVACUATING'
-          ? 'rgba(248, 81, 73, 0.14)'
-          : a.state === 'QUEUED' || a.state === 'WAITING'
-            ? 'rgba(210, 153, 34, 0.12)'
-            : 'rgba(56, 139, 253, 0.11)';
-      ctx.beginPath();
-      ctx.arc(sx, sy, dotRadius * 2.8, 0, Math.PI * 2);
-      ctx.fill();
+    const dotRadius = Math.max(2.2, Math.min(4.8, this.camera.scale * 0.4));
+    const scale = this.camera.scale;
+    const ox = this.camera.offsetX;
+    const oy = this.camera.offsetY;
+
+    for (const k of Object.keys(this.stateBuckets) as AgentStateName[]) {
+      this.stateBuckets[k].length = 0;
     }
-    ctx.restore();
+    for (let i = 0; i < count; i++) {
+      this.stateBuckets[agents[i].state].push(agents[i]);
+    }
 
-    // Pass 2: Trails for moving agents
+    // Pass 1: Batched short trails per state
     ctx.save();
     ctx.lineCap = 'round';
-    for (let i = 0; i < agents.length; i++) {
-      const a = agents[i];
-      if (!a.isMoving || a.trail.length < 2) continue;
-      const color = getAgentStateColor(a.state);
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.28 * a.opacity;
-      ctx.lineWidth = Math.max(1.2, dotRadius * 0.65);
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = Math.max(1.1, dotRadius * 0.6);
+    for (const state of Object.keys(this.stateBuckets) as AgentStateName[]) {
+      const bucket = this.stateBuckets[state];
+      if (bucket.length === 0) continue;
+      ctx.strokeStyle = getAgentStateColor(state);
       ctx.beginPath();
-      for (let j = 0; j < a.trail.length; j++) {
-        const pt = this.camera.worldToScreen(a.trail[j].x, a.trail[j].y);
-        if (j === 0) ctx.moveTo(pt.sx, pt.sy);
-        else ctx.lineTo(pt.sx, pt.sy);
+      for (let i = 0; i < bucket.length; i++) {
+        const a = bucket[i];
+        if (!a.isMoving || a.trail.length < 2) continue;
+        const start = count > 650 ? Math.max(0, a.trail.length - 3) : 0;
+        const p0 = a.trail[start];
+        ctx.moveTo(p0.x * scale + ox, p0.y * scale + oy);
+        for (let j = start + 1; j < a.trail.length; j++) {
+          ctx.lineTo(a.trail[j].x * scale + ox, a.trail[j].y * scale + oy);
+        }
+        ctx.lineTo(a.x * scale + ox, a.y * scale + oy);
       }
-      const head = this.camera.worldToScreen(a.x, a.y);
-      ctx.lineTo(head.sx, head.sy);
       ctx.stroke();
     }
     ctx.restore();
 
-    // Pass 3: Crisp particle dots & direction needles (or ringed dots when stationary)
-    for (let i = 0; i < agents.length; i++) {
+    // Pass 2: Batched directional velocity needles (single path pass)
+    const needleLen = dotRadius * 2.0;
+    ctx.strokeStyle = '#dde1e7';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    for (let i = 0; i < count; i++) {
       const a = agents[i];
-      const { sx, sy } = this.camera.worldToScreen(a.x, a.y);
+      if (!a.isMoving) continue;
+      const sx = a.x * scale + ox;
+      const sy = a.y * scale + oy;
       if (sx < -25 || sx > this.width + 25 || sy < -25 || sy > this.height + 25) continue;
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + Math.cos(a.heading) * needleLen, sy + Math.sin(a.heading) * needleLen);
+    }
+    ctx.stroke();
 
-      const color = getAgentStateColor(a.state);
-      ctx.save();
-      ctx.globalAlpha = a.opacity;
+    // Pass 3: Chunked batched particles (<=48 arcs per path avoids Skia O(n^2) subpath slowdown)
+    const CHUNK = 48;
+    for (const state of Object.keys(this.stateBuckets) as AgentStateName[]) {
+      const bucket = this.stateBuckets[state];
+      if (bucket.length === 0) continue;
+      const color = getAgentStateColor(state);
+      const isQueuedBucket = state === 'QUEUED' || state === 'WAITING';
 
-      if (a.isMoving) {
-        // Directional velocity needle
-        const needleLen = dotRadius * 2.1;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + Math.cos(a.heading) * needleLen, sy + Math.sin(a.heading) * needleLen);
-        ctx.strokeStyle = '#e6edf3';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(sx, sy, dotRadius, 0, Math.PI * 2);
-        ctx.fillStyle = color;
-        ctx.fill();
-      } else {
-        // Stationary / queued agents appear as crisp ringed particles
-        ctx.beginPath();
-        ctx.arc(sx, sy, dotRadius * 1.15, 0, Math.PI * 2);
-        ctx.fillStyle = '#090d12';
-        ctx.fill();
+      if (isQueuedBucket) {
+        ctx.fillStyle = '#141518';
         ctx.strokeStyle = color;
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
+        ctx.lineWidth = 1.7;
+        for (let start = 0; start < bucket.length; start += CHUNK) {
+          const end = Math.min(bucket.length, start + CHUNK);
+          ctx.beginPath();
+          for (let i = start; i < end; i++) {
+            const a = bucket[i];
+            const sx = a.x * scale + ox;
+            const sy = a.y * scale + oy;
+            if (sx < -25 || sx > this.width + 25 || sy < -25 || sy > this.height + 25) continue;
+            const r = dotRadius * 1.1;
+            ctx.moveTo(sx + r, sy);
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
+          }
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = color;
+        for (let start = 0; start < bucket.length; start += CHUNK) {
+          const end = Math.min(bucket.length, start + CHUNK);
+          ctx.beginPath();
+          for (let i = start; i < end; i++) {
+            const a = bucket[i];
+            const sx = a.x * scale + ox;
+            const sy = a.y * scale + oy;
+            if (sx < -25 || sx > this.width + 25 || sy < -25 || sy > this.height + 25) continue;
+            ctx.moveTo(sx + dotRadius, sy);
+            ctx.arc(sx, sy, dotRadius, 0, Math.PI * 2);
+          }
+          ctx.fill();
+        }
       }
+    }
 
-      if (this.options.showAgentIds && this.camera.scale >= 7) {
-        ctx.fillStyle = '#c9d1d9';
-        ctx.font = '9px monospace';
-        ctx.textAlign = 'center';
+    if (this.options.showAgentIds && this.camera.scale >= 7 && count <= 300) {
+      ctx.fillStyle = '#c8cdd5';
+      ctx.font = '9px monospace';
+      ctx.textAlign = 'center';
+      for (let i = 0; i < count; i++) {
+        const a = agents[i];
+        const sx = a.x * scale + ox;
+        const sy = a.y * scale + oy;
+        if (sx < -25 || sx > this.width + 25 || sy < -25 || sy > this.height + 25) continue;
         ctx.fillText(`#${a.id}`, sx, sy - dotRadius - 4);
       }
-      ctx.restore();
     }
   }
 }

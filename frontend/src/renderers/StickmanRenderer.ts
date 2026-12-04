@@ -1,7 +1,4 @@
-import type {
-  SimulationStateSnapshot,
-  VenueDetailResponse,
-} from '../types/api';
+import type { AgentStateName, SimulationStateSnapshot, VenueDetailResponse } from '../types/api';
 import { drawVenueBackdrop2D, getAgentStateColor } from './canvasBackdrop';
 import { ViewportCamera2D } from './coordinates';
 import { AgentInterpolator, type InterpolatedAgent } from './interpolator';
@@ -11,13 +8,14 @@ import type {
   ISimulationRenderer,
   NormalizedSimulationState,
   RenderOptions,
+  RenderPerformanceStats,
   RendererCapabilities,
 } from './types';
 
 /**
  * 2D HTML Canvas Stickman Renderer:
- * Renders each visitor as an articulated stick figure with circular head, torso,
- * animated arms/legs, direction-aware lean/facing, and state color coding.
+ * Renders each visitor as a walking stick figure with directional lean, counter-swinging
+ * arms/legs, adaptive LOD at high crowd densities, and zero per-frame save/restore churn.
  */
 export class StickmanRenderer implements ISimulationRenderer {
   private canvas: HTMLCanvasElement | null = null;
@@ -25,7 +23,10 @@ export class StickmanRenderer implements ISimulationRenderer {
   private topology: VenueDetailResponse | null = null;
   private lastSnapshot: SimulationStateSnapshot | null = null;
   private normalizedState: NormalizedSimulationState | null = null;
-  private readonly interpolator = new AgentInterpolator(260);
+  private readonly interpolator = new AgentInterpolator(260, {
+    adaptiveCadence: true,
+    trackTrails: false,
+  });
   private readonly camera = new ViewportCamera2D();
 
   private options: RenderOptions = {
@@ -36,13 +37,32 @@ export class StickmanRenderer implements ISimulationRenderer {
 
   private width = 800;
   private height = 500;
+  private currentDpr = 1;
   private hasFittedOnce = false;
   private rafId: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
 
   private isDragging = false;
+  private dragMovedPx = 0;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private downPointerX = 0;
+  private downPointerY = 0;
+
+  private lastFrameTs = 0;
+  private lastPerfReportTs = 0;
+  private readonly frameDeltas: number[] = [];
+
+  private readonly stateBuckets: Record<AgentStateName, InterpolatedAgent[]> = {
+    ARRIVING: [],
+    WAITING: [],
+    QUEUED: [],
+    MOVING: [],
+    SERVICING: [],
+    EXITING: [],
+    EVACUATING: [],
+    COMPLETED: [],
+  };
 
   getCapabilities(): RendererCapabilities {
     return {
@@ -99,6 +119,7 @@ export class StickmanRenderer implements ISimulationRenderer {
     this.normalizedState = normalizeSimulationState(snapshot, this.topology);
     if (this.normalizedState) {
       this.interpolator.updateSnapshot(this.normalizedState, performance.now());
+      this.updateAdaptiveResolution(this.normalizedState.agents.length);
       if (!this.hasFittedOnce || venueChanged) {
         this.camera.fitToBounds(this.normalizedState.worldBounds, this.width, this.height);
         this.hasFittedOnce = true;
@@ -126,14 +147,7 @@ export class StickmanRenderer implements ISimulationRenderer {
     if (width <= 0 || height <= 0) return;
     this.width = Math.round(width);
     this.height = Math.round(height);
-    if (this.canvas) {
-      const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
-      this.canvas.width = Math.round(this.width * dpr);
-      this.canvas.height = Math.round(this.height * dpr);
-      if (this.ctx) {
-        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-    }
+    this.applyCanvasBufferScale(this.normalizedState?.agents.length ?? 0);
     if (!this.hasFittedOnce && this.normalizedState) {
       this.camera.fitToBounds(this.normalizedState.worldBounds, this.width, this.height);
       this.hasFittedOnce = true;
@@ -156,6 +170,8 @@ export class StickmanRenderer implements ISimulationRenderer {
     }
     this.ctx = null;
     this.hasFittedOnce = false;
+    this.frameDeltas.length = 0;
+    this.lastFrameTs = 0;
     this.interpolator.reset();
   }
 
@@ -167,10 +183,38 @@ export class StickmanRenderer implements ISimulationRenderer {
     };
   }
 
+  private targetDpr(agentCount: number): number {
+    const raw = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    if (agentCount > 650) return 1;
+    if (agentCount > 300) return Math.min(1.25, raw);
+    return Math.min(2, raw);
+  }
+
+  private updateAdaptiveResolution(agentCount: number): void {
+    const nextDpr = this.targetDpr(agentCount);
+    if (Math.abs(nextDpr - this.currentDpr) > 0.05) {
+      this.applyCanvasBufferScale(agentCount);
+    }
+  }
+
+  private applyCanvasBufferScale(agentCount: number): void {
+    if (!this.canvas) return;
+    const dpr = this.targetDpr(agentCount);
+    this.currentDpr = dpr;
+    this.canvas.width = Math.round(this.width * dpr);
+    this.canvas.height = Math.round(this.height * dpr);
+    if (this.ctx) {
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+
   private onPointerDown = (e: PointerEvent): void => {
     this.isDragging = true;
+    this.dragMovedPx = 0;
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
+    this.downPointerX = e.clientX;
+    this.downPointerY = e.clientY;
     if (this.canvas) this.canvas.style.cursor = 'grabbing';
   };
 
@@ -178,14 +222,31 @@ export class StickmanRenderer implements ISimulationRenderer {
     if (!this.isDragging) return;
     const dx = e.clientX - this.lastPointerX;
     const dy = e.clientY - this.lastPointerY;
+    this.dragMovedPx = Math.max(
+      this.dragMovedPx,
+      Math.hypot(e.clientX - this.downPointerX, e.clientY - this.downPointerY),
+    );
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
     this.camera.panBy(dx, dy);
   };
 
-  private onPointerUp = (): void => {
+  private onPointerUp = (e: PointerEvent): void => {
+    const wasClick = this.isDragging && this.dragMovedPx < 5;
     this.isDragging = false;
     if (this.canvas) this.canvas.style.cursor = 'grab';
+
+    if (wasClick && this.canvas && this.normalizedState && this.options.onSelectZone) {
+      const rect = this.canvas.getBoundingClientRect();
+      const { wx, wy } = this.camera.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      for (let i = 0; i < this.normalizedState.zones.length; i++) {
+        const z = this.normalizedState.zones[i];
+        if (Math.abs(wx - z.x) <= z.width / 2 && Math.abs(wy - z.y) <= z.height / 2) {
+          this.options.onSelectZone(z.id);
+          break;
+        }
+      }
+    }
   };
 
   private onWheel = (e: WheelEvent): void => {
@@ -214,10 +275,48 @@ export class StickmanRenderer implements ISimulationRenderer {
 
   private startLoop(): void {
     const tick = (nowMs: number) => {
+      if (this.lastFrameTs > 0) {
+        const dt = nowMs - this.lastFrameTs;
+        if (dt > 0 && dt < 2000) {
+          this.frameDeltas.push(dt);
+          if (this.frameDeltas.length > 60) {
+            this.frameDeltas.shift();
+          }
+        }
+      }
+      this.lastFrameTs = nowMs;
+
       this.drawFrame(nowMs);
+      this.emitPerformanceStats(nowMs);
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
+  }
+
+  private emitPerformanceStats(nowMs: number): void {
+    if (!this.options.onPerformanceUpdate || nowMs - this.lastPerfReportTs < 500 || this.frameDeltas.length < 3) {
+      return;
+    }
+    this.lastPerfReportTs = nowMs;
+    const sorted = [...this.frameDeltas].sort((a, b) => a - b);
+    const p50 = sorted[Math.floor((sorted.length - 1) * 0.5)];
+    const p95 = sorted[Math.floor((sorted.length - 1) * 0.95)];
+    const avg = sorted.reduce((acc, v) => acc + v, 0) / sorted.length;
+    const agentCount = this.interpolator.getActiveCount();
+    const qualityTier: RenderPerformanceStats['qualityTier'] =
+      agentCount > 650 ? 'ADAPTIVE' : agentCount > 300 ? 'BALANCED' : 'HIGH';
+    const memPerf = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+    const jsHeapMb = memPerf ? Math.round((memPerf.usedJSHeapSize / (1024 * 1024)) * 10) / 10 : null;
+
+    this.options.onPerformanceUpdate({
+      mode: 'STICKMAN_2D',
+      fps: avg > 0 ? Math.round((1000 / avg) * 10) / 10 : 0,
+      frameP50Ms: Math.round(p50 * 10) / 10,
+      frameP95Ms: Math.round(p95 * 10) / 10,
+      agentCount,
+      qualityTier,
+      jsHeapMb,
+    });
   }
 
   private drawFrame(nowMs: number): void {
@@ -227,96 +326,125 @@ export class StickmanRenderer implements ISimulationRenderer {
 
     const isPaused = this.normalizedState.simulationStatus === 'PAUSED';
     const agents = this.interpolator.sample(nowMs, isPaused);
-    const figScale = Math.max(0.55, Math.min(1.5, this.camera.scale / 9));
+    const count = agents.length;
+    if (count === 0) return;
 
-    for (let i = 0; i < agents.length; i++) {
-      this.drawStickman(ctx, agents[i], figScale);
+    const figScale = Math.max(0.5, Math.min(1.45, this.camera.scale / 9));
+    const adaptiveSimple = count > 650;
+
+    // Clear reusable state buckets without allocating per frame
+    for (const k of Object.keys(this.stateBuckets) as AgentStateName[]) {
+      this.stateBuckets[k].length = 0;
     }
-  }
-
-  private drawStickman(ctx: CanvasRenderingContext2D, agent: InterpolatedAgent, figScale: number): void {
-    const { sx, sy } = this.camera.worldToScreen(agent.x, agent.y);
-    if (sx < -30 || sx > this.width + 30 || sy < -30 || sy > this.height + 30) {
-      return;
-    }
-
-    const color = getAgentStateColor(agent.state);
-    const swing = agent.isMoving ? Math.sin(agent.walkPhase) : 0;
-    const dirX = Math.cos(agent.heading);
-    const dirY = Math.sin(agent.heading);
-    const facing = dirX >= 0 ? 1 : -1;
-
-    ctx.save();
-    ctx.globalAlpha = agent.opacity;
-    ctx.translate(sx, sy);
-
-    // Subtle ground shadow + evacuating danger ring
-    if (agent.state === 'EVACUATING') {
-      ctx.beginPath();
-      ctx.arc(0, 0, 9 * figScale, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(248, 81, 73, 0.55)';
-      ctx.lineWidth = 1.3;
-      ctx.stroke();
+    for (let i = 0; i < count; i++) {
+      const a = agents[i];
+      this.stateBuckets[a.state].push(a);
     }
 
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(1.4, 1.8 * figScale);
-
-    // Head
-    const headR = 2.6 * figScale;
-    const headY = -8.5 * figScale;
-    const shoulderY = -5.4 * figScale;
+    const headR = 2.5 * figScale;
+    const headY = -8.2 * figScale;
+    const shoulderY = -5.2 * figScale;
     const hipY = -0.2 * figScale;
-    const leanX = agent.isMoving ? facing * 0.9 * figScale : 0;
+    const armSpan = 3.0 * figScale;
+    const armHandY = shoulderY + 3.6 * figScale;
+    const legStride = 3.3 * figScale;
+    const footY = hipY + 5.0 * figScale;
 
-    ctx.beginPath();
-    ctx.arc(leanX, headY, headR, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1.3, 1.75 * figScale);
 
-    // Torso
-    ctx.beginPath();
-    ctx.moveTo(leanX, shoulderY);
-    ctx.lineTo(0, hipY);
-    ctx.stroke();
+    // Draw batched strokes & heads per state color (eliminates ~4000 state switches at 1000 agents)
+    for (const state of Object.keys(this.stateBuckets) as AgentStateName[]) {
+      const bucket = this.stateBuckets[state];
+      if (bucket.length === 0) continue;
 
-    // Arms (counter-swing with legs)
-    const armSpan = 3.2 * figScale;
-    const leftArmX = leanX - swing * armSpan * 0.85 - facing * 1.1 * figScale;
-    const rightArmX = leanX + swing * armSpan * 0.85 + facing * 1.1 * figScale;
-    const armHandY = shoulderY + 3.8 * figScale;
+      const color = getAgentStateColor(state);
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
 
-    ctx.beginPath();
-    ctx.moveTo(leftArmX, armHandY);
-    ctx.lineTo(leanX, shoulderY + 0.6 * figScale);
-    ctx.lineTo(rightArmX, armHandY);
-    ctx.stroke();
-
-    // Legs
-    const legStride = 3.5 * figScale;
-    const footY = hipY + 5.2 * figScale;
-    ctx.beginPath();
-    ctx.moveTo(-swing * legStride, footY);
-    ctx.lineTo(0, hipY);
-    ctx.lineTo(swing * legStride, footY);
-    ctx.stroke();
-
-    // Direction indicator dot/tick when moving
-    if (agent.isMoving) {
+      // Batch limbs
       ctx.beginPath();
-      ctx.arc(dirX * 6.5 * figScale, dirY * 6.5 * figScale, 1.2 * figScale, 0, Math.PI * 2);
-      ctx.fillStyle = '#e6edf3';
+      for (let i = 0; i < bucket.length; i++) {
+        const a = bucket[i];
+        const sx = a.x * this.camera.scale + this.camera.offsetX;
+        const sy = a.y * this.camera.scale + this.camera.offsetY;
+        if (sx < -25 || sx > this.width + 25 || sy < -25 || sy > this.height + 25) continue;
+
+        const swing = a.isMoving ? Math.sin(a.walkPhase) : 0;
+        const dirX = Math.cos(a.heading);
+        const facing = dirX >= 0 ? 1 : -1;
+        const leanX = a.isMoving ? facing * 0.85 * figScale : 0;
+
+        // Torso
+        ctx.moveTo(sx + leanX, sy + shoulderY);
+        ctx.lineTo(sx, sy + hipY);
+
+        // Legs
+        ctx.moveTo(sx - swing * legStride, sy + footY);
+        ctx.lineTo(sx, sy + hipY);
+        ctx.lineTo(sx + swing * legStride, sy + footY);
+
+        // Arms (omitted only at high crowd density LOD for crisp speed)
+        if (!adaptiveSimple) {
+          const leftArmX = leanX - swing * armSpan * 0.8 - facing * 1.0 * figScale;
+          const rightArmX = leanX + swing * armSpan * 0.8 + facing * 1.0 * figScale;
+          ctx.moveTo(sx + leftArmX, sy + armHandY);
+          ctx.lineTo(sx + leanX, sy + shoulderY + 0.5 * figScale);
+          ctx.lineTo(sx + rightArmX, sy + armHandY);
+        }
+      }
+      ctx.stroke();
+
+      // Batch heads in <=48-item chunks to avoid Skia large-path tessellation bottleneck
+      const HEAD_CHUNK = 48;
+      for (let start = 0; start < bucket.length; start += HEAD_CHUNK) {
+        const end = Math.min(bucket.length, start + HEAD_CHUNK);
+        ctx.beginPath();
+        for (let i = start; i < end; i++) {
+          const a = bucket[i];
+          const sx = a.x * this.camera.scale + this.camera.offsetX;
+          const sy = a.y * this.camera.scale + this.camera.offsetY;
+          if (sx < -25 || sx > this.width + 25 || sy < -25 || sy > this.height + 25) continue;
+          const facing = Math.cos(a.heading) >= 0 ? 1 : -1;
+          const leanX = a.isMoving ? facing * 0.85 * figScale : 0;
+          const cx = sx + leanX;
+          const cy = sy + headY;
+          ctx.moveTo(cx + headR, cy);
+          ctx.arc(cx, cy, headR, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+    }
+
+    // Batched heading dots for moving agents + optional IDs
+    if (!adaptiveSimple) {
+      ctx.fillStyle = '#dde1e7';
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const a = agents[i];
+        if (!a.isMoving) continue;
+        const sx = a.x * this.camera.scale + this.camera.offsetX;
+        const sy = a.y * this.camera.scale + this.camera.offsetY;
+        if (sx < -25 || sx > this.width + 25 || sy < -25 || sy > this.height + 25) continue;
+        const dx = sx + Math.cos(a.heading) * 6.0 * figScale;
+        const dy = sy + Math.sin(a.heading) * 6.0 * figScale;
+        ctx.moveTo(dx + figScale, dy);
+        ctx.arc(dx, dy, figScale, 0, Math.PI * 2);
+      }
       ctx.fill();
     }
 
-    if (this.options.showAgentIds && this.camera.scale >= 7) {
-      ctx.fillStyle = '#c9d1d9';
+    if (this.options.showAgentIds && this.camera.scale >= 7 && count <= 300) {
+      ctx.fillStyle = '#c8cdd5';
       ctx.font = '9px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`#${agent.id}`, 0, headY - 5 * figScale);
+      for (let i = 0; i < count; i++) {
+        const a = agents[i];
+        const sx = a.x * this.camera.scale + this.camera.offsetX;
+        const sy = a.y * this.camera.scale + this.camera.offsetY;
+        if (sx < -25 || sx > this.width + 25 || sy < -25 || sy > this.height + 25) continue;
+        ctx.fillText(`#${a.id}`, sx, sy + headY - 4 * figScale);
+      }
     }
-
-    ctx.restore();
   }
 }

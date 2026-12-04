@@ -1,15 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Box,
-  Crosshair,
-  Eye,
-  Flame,
-  Hash,
   Maximize2,
   RotateCcw,
-  Route,
-  Sparkles,
-  User,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -18,6 +10,7 @@ import {
   type CameraCommand,
   type ISimulationRenderer,
   type RenderOptions,
+  type RenderPerformanceStats,
 } from '../../renderers';
 import type {
   SimulationStateSnapshot,
@@ -28,11 +21,10 @@ import type {
 const MODE_OPTIONS: Array<{
   mode: VisualizationMode;
   label: string;
-  icon: React.ComponentType<{ size?: number }>;
 }> = [
-  { mode: 'STICKMAN_2D', label: 'Stickman 2D', icon: User },
-  { mode: 'PARTICLE_2D', label: 'Particle 2D', icon: Sparkles },
-  { mode: 'THREE_D', label: '3D Low-Poly', icon: Box },
+  { mode: 'THREE_D', label: '3D Low-Poly' },
+  { mode: 'STICKMAN_2D', label: 'Stickman 2D' },
+  { mode: 'PARTICLE_2D', label: 'Particle 2D' },
 ];
 
 export const CrowdViewport: React.FC<{
@@ -40,25 +32,33 @@ export const CrowdViewport: React.FC<{
   topology: VenueDetailResponse | null;
   snapshot: SimulationStateSnapshot | null;
   onChangeMode: (mode: VisualizationMode) => void;
-}> = ({ mode, topology, snapshot, onChangeMode }) => {
+  onSelectZone?: (zoneId: number) => void;
+}> = ({ mode, topology, snapshot, onChangeMode, onSelectZone }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<ISimulationRenderer | null>(null);
+  const onSelectZoneRef = useRef(onSelectZone);
+  onSelectZoneRef.current = onSelectZone;
 
-  const [options, setOptions] = useState<RenderOptions>({
+  const [perfStats, setPerfStats] = useState<RenderPerformanceStats | null>(null);
+  const [options, setOptions] = useState<Omit<RenderOptions, 'onSelectZone' | 'onPerformanceUpdate'>>({
     showLabels: true,
     showPathways: true,
     showAgentIds: false,
-    showHeatmap: true,
+    showHeatmap: false,
   });
 
-  // Mount/switch renderer cleanly when mode or topology changes, without mutating simulation state.
+  // Mount/switch renderer without resetting underlying simulation state.
   useEffect(() => {
     const container = hostRef.current;
     if (!container || !topology) return;
 
     const renderer = createRenderer(mode);
     renderer.init(container, topology);
-    renderer.setOptions?.(options);
+    renderer.setOptions?.({
+      ...options,
+      onSelectZone: (zoneId) => onSelectZoneRef.current?.(zoneId),
+      onPerformanceUpdate: setPerfStats,
+    });
     if (snapshot) {
       renderer.render(snapshot);
     }
@@ -70,20 +70,24 @@ export const CrowdViewport: React.FC<{
         rendererRef.current = null;
       }
     };
-    // Intentionally omit snapshot & options so mode switches / snapshot ticks do not recreate renderer unnecessarily.
+    // Intentionally exclude snapshot & options to prevent renderer teardown per tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, topology?.summary.id]);
 
-  // Forward authoritative snapshots to active renderer.
+  // Forward authoritative simulation snapshots to active renderer.
   useEffect(() => {
     if (rendererRef.current && snapshot) {
       rendererRef.current.render(snapshot);
     }
   }, [snapshot]);
 
-  // Forward overlay option changes without recreating renderer.
+  // Forward overlay toggles cleanly without recreating renderer.
   useEffect(() => {
-    rendererRef.current?.setOptions?.(options);
+    rendererRef.current?.setOptions?.({
+      ...options,
+      onSelectZone: (zoneId) => onSelectZoneRef.current?.(zoneId),
+      onPerformanceUpdate: setPerfStats,
+    });
   }, [options]);
 
   const sendCamera = (cmd: CameraCommand) => {
@@ -91,147 +95,88 @@ export const CrowdViewport: React.FC<{
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div className="viewport-toolbar">
-        <div className="viewport-group" role="group" aria-label="Visualization mode">
-          {MODE_OPTIONS.map((opt) => {
-            const Icon = opt.icon;
-            const active = mode === opt.mode;
-            return (
-              <button
-                key={opt.mode}
-                type="button"
-                className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
-                aria-pressed={active}
-                onClick={() => onChangeMode(opt.mode)}
-              >
-                <Icon size={13} />
-                {opt.label}
-              </button>
-            );
-          })}
+        <div className="segmented" role="group" aria-label="Visualization mode">
+          {MODE_OPTIONS.map((opt) => (
+            <button
+              key={opt.mode}
+              type="button"
+              className={`segmented-btn ${mode === opt.mode ? 'active' : ''}`}
+              onClick={() => onChangeMode(opt.mode)}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
 
-        <div className="viewport-group" role="group" aria-label="Camera controls">
+        <div className="viewport-group">
           <button
             type="button"
-            className="btn btn-sm"
-            title="Zoom in"
-            aria-label="Zoom in"
-            onClick={() => sendCamera('zoom-in')}
+            className={`btn btn-sm ${options.showLabels ? 'btn-active' : ''}`}
+            onClick={() => setOptions((prev) => ({ ...prev, showLabels: !prev.showLabels }))}
           >
-            <ZoomIn size={13} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            title="Zoom out"
-            aria-label="Zoom out"
-            onClick={() => sendCamera('zoom-out')}
-          >
-            <ZoomOut size={13} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            title="Fit venue to viewport"
-            onClick={() => sendCamera('fit')}
-          >
-            <Maximize2 size={13} />
-            Fit
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            title="Reset camera view"
-            onClick={() => sendCamera('reset')}
-          >
-            <RotateCcw size={13} />
-            Reset View
-          </button>
-        </div>
-
-        <div className="viewport-group" role="group" aria-label="Overlay visibility">
-          <button
-            type="button"
-            className={`btn btn-sm ${options.showLabels ? 'btn-primary' : ''}`}
-            aria-pressed={options.showLabels}
-            onClick={() => setOptions((o) => ({ ...o, showLabels: !o.showLabels }))}
-          >
-            <Eye size={13} />
             Labels
           </button>
           <button
             type="button"
-            className={`btn btn-sm ${options.showPathways ? 'btn-primary' : ''}`}
-            aria-pressed={options.showPathways}
-            onClick={() => setOptions((o) => ({ ...o, showPathways: !o.showPathways }))}
+            className={`btn btn-sm ${options.showPathways ? 'btn-active' : ''}`}
+            onClick={() => setOptions((prev) => ({ ...prev, showPathways: !prev.showPathways }))}
           >
-            <Route size={13} />
             Pathways
           </button>
           <button
             type="button"
-            className={`btn btn-sm ${options.showHeatmap ? 'btn-primary' : ''}`}
-            aria-pressed={Boolean(options.showHeatmap)}
-            onClick={() => setOptions((o) => ({ ...o, showHeatmap: !o.showHeatmap }))}
+            className={`btn btn-sm ${options.showHeatmap ? 'btn-active' : ''}`}
+            onClick={() => setOptions((prev) => ({ ...prev, showHeatmap: !prev.showHeatmap }))}
           >
-            <Flame size={13} />
             Heatmap
           </button>
           {mode !== 'THREE_D' ? (
             <button
               type="button"
-              className={`btn btn-sm ${options.showAgentIds ? 'btn-primary' : ''}`}
-              aria-pressed={options.showAgentIds}
-              onClick={() => setOptions((o) => ({ ...o, showAgentIds: !o.showAgentIds }))}
+              className={`btn btn-sm ${options.showAgentIds ? 'btn-active' : ''}`}
+              onClick={() => setOptions((prev) => ({ ...prev, showAgentIds: !prev.showAgentIds }))}
             >
-              <Hash size={13} />
-              Agent IDs
+              IDs
             </button>
-          ) : (
-            <span className="badge badge-neutral" title="Drag to orbit, right-drag to pan, scroll to zoom">
-              <Crosshair size={11} />
-              Orbit / Pan / Zoom
-            </span>
-          )}
+          ) : null}
+
+          <button type="button" className="btn btn-sm" onClick={() => sendCamera('zoom-in')} title="Zoom in">
+            <ZoomIn size={13} />
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => sendCamera('zoom-out')} title="Zoom out">
+            <ZoomOut size={13} />
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => sendCamera('fit')}>
+            <Maximize2 size={12} />
+            Fit
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => sendCamera('reset')}>
+            <RotateCcw size={12} />
+            Reset View
+          </button>
         </div>
       </div>
 
-      <div ref={hostRef} className="crowd-viewport-host" data-renderer-mode={mode} />
+      <div ref={hostRef} className="crowd-viewport-host" data-testid="crowd-viewport-host" />
 
       <div className="viewport-legend">
-        <span>
-          <i className="legend-dot" style={{ backgroundColor: '#58a6ff' }} /> Moving / Exiting
-        </span>
-        <span>
-          <i className="legend-dot" style={{ backgroundColor: '#39c5cf' }} /> Arriving
-        </span>
-        <span>
-          <i className="legend-dot" style={{ backgroundColor: '#e3b341' }} /> Queued
-        </span>
-        <span>
-          <i className="legend-dot" style={{ backgroundColor: '#f0883e' }} /> Waiting
-        </span>
-        <span>
-          <i className="legend-dot" style={{ backgroundColor: '#56d364' }} /> Servicing
-        </span>
-        <span>
-          <i className="legend-dot" style={{ backgroundColor: '#ff7b72' }} /> Evacuating
-        </span>
-        {options.showHeatmap ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)' }}>
-            <span>· Heatmap:</span>
-            <span><i className="legend-dot" style={{ backgroundColor: '#2ea043' }} /> Normal</span>
-            <span><i className="legend-dot" style={{ backgroundColor: '#e3b341' }} /> Elevated</span>
-            <span><i className="legend-dot" style={{ backgroundColor: '#f0883e' }} /> High</span>
-            <span><i className="legend-dot" style={{ backgroundColor: '#f85149' }} /> Critical</span>
-          </span>
-        ) : null}
-        <span style={{ marginLeft: 'auto', color: 'var(--text-muted)' }}>
-          {mode === 'THREE_D'
-            ? 'Drag to orbit · Right-drag to pan · Scroll to zoom'
-            : 'Drag to pan · Scroll to zoom'}
+        <div className="legend-items">
+          <span><span className="legend-dot" style={{ backgroundColor: '#7da0c4' }} />Moving</span>
+          <span><span className="legend-dot" style={{ backgroundColor: '#6ea3b5' }} />Arriving</span>
+          <span><span className="legend-dot" style={{ backgroundColor: '#c79a3b' }} />Queued</span>
+          <span><span className="legend-dot" style={{ backgroundColor: '#d0773b' }} />Waiting</span>
+          <span><span className="legend-dot" style={{ backgroundColor: '#4ea86d' }} />Servicing</span>
+          <span><span className="legend-dot" style={{ backgroundColor: '#cf524e' }} />Evacuating</span>
+        </div>
+
+        <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          {perfStats
+            ? `${perfStats.fps.toFixed(0)} FPS · p50 ${perfStats.frameP50Ms}ms · p95 ${perfStats.frameP95Ms}ms · ${perfStats.qualityTier}${perfStats.jsHeapMb !== null ? ` · ${perfStats.jsHeapMb} MB` : ''}`
+            : mode === 'THREE_D'
+              ? 'Drag to orbit · Right-drag to pan · Scroll to zoom · Click zone to target'
+              : 'Drag to pan · Scroll to zoom · Click zone to target'}
         </span>
       </div>
     </div>

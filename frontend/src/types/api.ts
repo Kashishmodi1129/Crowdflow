@@ -48,13 +48,10 @@ export type EmergencyTypeName =
 
 export type AppRoute =
   | 'overview'
-  | 'venue-explorer'
-  | 'simulation-studio'
-  | 'heatmaps'
-  | 'routing'
-  | 'queue-management'
-  | 'analytics'
-  | 'emergency-control';
+  | 'venues'
+  | 'simulation'
+  | 'analysis'
+  | 'evacuation';
 
 export interface HealthResponse {
   status: string;

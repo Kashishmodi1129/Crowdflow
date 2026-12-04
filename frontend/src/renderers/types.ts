@@ -18,11 +18,23 @@ export interface RendererCapabilities {
   summary: string;
 }
 
+export interface RenderPerformanceStats {
+  mode: VisualizationMode;
+  fps: number;
+  frameP50Ms: number;
+  frameP95Ms: number;
+  agentCount: number;
+  qualityTier: 'HIGH' | 'BALANCED' | 'ADAPTIVE';
+  jsHeapMb: number | null;
+}
+
 export interface RenderOptions {
   showLabels: boolean;
   showPathways: boolean;
   showAgentIds: boolean;
   showHeatmap?: boolean;
+  onSelectZone?: (zoneId: number) => void;
+  onPerformanceUpdate?: (stats: RenderPerformanceStats) => void;
 }
 
 export type CameraCommand = 'zoom-in' | 'zoom-out' | 'reset' | 'fit';
@@ -101,7 +113,7 @@ export interface NormalizedSimulationState {
 }
 
 /**
- * Shared Phase 4 renderer contract so Stickman 2D, Dot/Particle 2D, and
+ * Shared renderer contract so Stickman 2D, Particle 2D, and
  * Three.js 3D renderers consume the exact same authoritative simulation state.
  */
 export interface ISimulationRenderer {

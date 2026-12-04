@@ -5,44 +5,44 @@ import type { NormalizedSimulationState, RenderOptions } from './types';
 export function getAgentStateColor(state: AgentStateName): string {
   switch (state) {
     case 'ARRIVING':
-      return '#39c5cf';
+      return '#6ea3b5';
     case 'MOVING':
     case 'EXITING':
-      return '#58a6ff';
+      return '#7da0c4';
     case 'QUEUED':
-      return '#e3b341';
+      return '#c79a3b';
     case 'WAITING':
-      return '#f0883e';
+      return '#d0773b';
     case 'SERVICING':
-      return '#56d364';
+      return '#4ea86d';
     case 'EVACUATING':
-      return '#ff7b72';
+      return '#cf524e';
     case 'COMPLETED':
-      return '#6c7a8c';
+      return '#757c87';
   }
 }
 
 function getZoneAccent(zoneType: string): string {
   switch (zoneType) {
     case 'ENTRANCE':
-      return '#2ea043';
+      return '#4ea86d';
     case 'EXIT':
     case 'EMERGENCY_EXIT':
-      return '#39c5cf';
+      return '#5c9cad';
     case 'FOOD_STALL':
     case 'TICKET_COUNTER':
     case 'EXHIBITION_BOOTH':
-      return '#d29922';
+      return '#b88b3a';
     case 'SECURITY_CHECK':
-      return '#388bfd';
+      return '#6889b2';
     case 'MEDICAL':
-      return '#f85149';
+      return '#c2524f';
     case 'STAGE':
     case 'ARENA':
     case 'RELIGIOUS_CONGREGATION':
-      return '#79c0ff';
+      return '#8398b2';
     default:
-      return '#576577';
+      return '#555b66';
   }
 }
 
@@ -54,13 +54,19 @@ export function drawVenueBackdrop2D(
   state: NormalizedSimulationState,
   options: RenderOptions,
 ): void {
-  // Background
-  ctx.fillStyle = '#090d12';
+  // Neutral charcoal ground canvas
+  ctx.fillStyle = '#141518';
   ctx.fillRect(0, 0, width, height);
 
-  // Architectural 10m grid in world space
+  // Inner venue plaza slab
+  const tl = camera.worldToScreen(state.worldBounds.minX + 3, state.worldBounds.minY + 3);
+  const br = camera.worldToScreen(state.worldBounds.maxX - 3, state.worldBounds.maxY - 3);
+  ctx.fillStyle = '#191b20';
+  ctx.fillRect(tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
+
+  // Architectural 10m grid inside plaza
   ctx.save();
-  ctx.strokeStyle = '#141c26';
+  ctx.strokeStyle = '#20232a';
   ctx.lineWidth = 1;
   const minGridX = Math.floor(state.worldBounds.minX / 10) * 10;
   const maxGridX = Math.ceil(state.worldBounds.maxX / 10) * 10;
@@ -82,60 +88,56 @@ export function drawVenueBackdrop2D(
   }
   ctx.stroke();
 
-  // Venue perimeter border
-  const tl = camera.worldToScreen(state.worldBounds.minX + 4, state.worldBounds.minY + 4);
-  const br = camera.worldToScreen(state.worldBounds.maxX - 4, state.worldBounds.maxY - 4);
-  ctx.strokeStyle = '#232f3f';
+  // Venue perimeter boundary
+  ctx.strokeStyle = '#31353e';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
   ctx.restore();
 
-  // Optional spatial density heatmap layer beneath corridors & zones
+  // Fast grid-tile heatmap overlay (zero gradient allocations per frame)
   if (options.showHeatmap && state.densityGrid && state.densityGrid.length > 0) {
-    for (const cell of state.densityGrid) {
+    for (let i = 0; i < state.densityGrid.length; i++) {
+      const cell = state.densityGrid[i];
+      if (cell.agent_count <= 0 && cell.level === 'NORMAL') continue;
       const center = camera.worldToScreen(cell.x, cell.y);
-      const radiusPx = Math.max(cell.width_m, cell.height_m) * camera.scale * 0.72;
-      const colorRgb =
+      const cw = cell.width_m * camera.scale * 0.96;
+      const ch = cell.height_m * camera.scale * 0.96;
+      const alpha = Math.min(0.32, 0.08 + cell.intensity * 0.24);
+      const rgb =
         cell.level === 'CRITICAL'
-          ? '248, 81, 73'
+          ? '207, 82, 78'
           : cell.level === 'HIGH'
-            ? '240, 136, 62'
+            ? '208, 119, 59'
             : cell.level === 'ELEVATED'
-              ? '227, 179, 65'
-              : '46, 160, 67';
-      const grad = ctx.createRadialGradient(center.sx, center.sy, 2, center.sx, center.sy, radiusPx);
-      const alpha = Math.min(0.42, 0.12 + cell.intensity * 0.34);
-      grad.addColorStop(0, `rgba(${colorRgb}, ${alpha.toFixed(3)})`);
-      grad.addColorStop(1, `rgba(${colorRgb}, 0)`);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(center.sx, center.sy, radiusPx, 0, Math.PI * 2);
-      ctx.fill();
+              ? '199, 154, 59'
+              : '63, 159, 99';
+      ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+      ctx.fillRect(center.sx - cw / 2, center.sy - ch / 2, cw, ch);
     }
   }
 
   // Pathways
   if (options.showPathways) {
-    for (const p of state.pathways) {
+    for (let i = 0; i < state.pathways.length; i++) {
+      const p = state.pathways[i];
       const a = camera.worldToScreen(p.x1, p.y1);
       const b = camera.worldToScreen(p.x2, p.y2);
+      const roadWidth = Math.max(2.5, Math.min(camera.scale * 1.4, (p.capacity / 100) * camera.scale * 0.45));
 
-      ctx.save();
       ctx.beginPath();
       ctx.moveTo(a.sx, a.sy);
       ctx.lineTo(b.sx, b.sy);
-      const roadWidth = Math.max(2, Math.min(camera.scale * 1.4, (p.capacity / 100) * camera.scale * 0.45));
+
       if (p.blocked || p.status === 'BLOCKED') {
-        ctx.strokeStyle = 'rgba(248, 81, 73, 0.85)';
+        ctx.strokeStyle = 'rgba(207, 82, 78, 0.78)';
         ctx.lineWidth = Math.max(2.5, roadWidth * 0.65);
         ctx.setLineDash([6, 5]);
         ctx.stroke();
+        ctx.setLineDash([]);
 
-        // Draw crisp midpoint X indicator for obstructed corridors.
         const mx = (a.sx + b.sx) / 2;
         const my = (a.sy + b.sy) / 2;
-        ctx.setLineDash([]);
-        ctx.strokeStyle = '#ff7b72';
+        ctx.strokeStyle = '#cf524e';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(mx - 4, my - 4);
@@ -144,20 +146,20 @@ export function drawVenueBackdrop2D(
         ctx.lineTo(mx - 4, my + 4);
         ctx.stroke();
       } else if (p.status === 'EMERGENCY_ONLY' || p.emergencyOnly) {
-        ctx.strokeStyle = 'rgba(57, 197, 207, 0.78)';
+        ctx.strokeStyle = 'rgba(92, 156, 173, 0.65)';
         ctx.lineWidth = Math.max(2, roadWidth * 0.6);
         ctx.setLineDash([4, 4]);
         ctx.stroke();
+        ctx.setLineDash([]);
       } else if (p.status === 'CONGESTED') {
-        ctx.strokeStyle = 'rgba(240, 136, 62, 0.72)';
-        ctx.lineWidth = Math.max(3, roadWidth * 1.15);
+        ctx.strokeStyle = 'rgba(208, 119, 59, 0.72)';
+        ctx.lineWidth = Math.max(3, roadWidth * 1.08);
         ctx.stroke();
       } else {
-        ctx.strokeStyle = p.currentLoad > 0 ? 'rgba(56, 139, 253, 0.48)' : 'rgba(52, 68, 88, 0.55)';
+        ctx.strokeStyle = p.currentLoad > 0 ? '#313a48' : '#262930';
         ctx.lineWidth = roadWidth;
         ctx.stroke();
       }
-      ctx.restore();
     }
   }
 
@@ -166,62 +168,80 @@ export function drawVenueBackdrop2D(
   const critT = state.thresholds?.critical_ratio ?? 0.95;
 
   // Zones
-  for (const z of state.zones) {
+  for (let i = 0; i < state.zones.length; i++) {
+    const z = state.zones[i];
     const pos = camera.worldToScreen(z.x, z.y);
     const w = z.width * camera.scale;
     const h = z.height * camera.scale;
     const x0 = pos.sx - w / 2;
     const y0 = pos.sy - h / 2;
-    const accent = z.hazardous ? '#f85149' : z.status === 'CLOSED' ? '#6c7a8c' : getZoneAccent(z.zoneType);
+    const accent = z.hazardous ? '#cf524e' : z.status === 'CLOSED' ? '#6c727d' : getZoneAccent(z.zoneType);
 
     let fill =
       z.status === 'OVERLOADED'
-        ? 'rgba(248, 81, 73, 0.22)'
+        ? 'rgba(207, 82, 78, 0.18)'
         : z.status === 'CONGESTED'
-          ? 'rgba(210, 153, 34, 0.16)'
-          : 'rgba(17, 24, 34, 0.88)';
+          ? 'rgba(199, 154, 59, 0.14)'
+          : z.zoneType === 'GENERAL'
+            ? '#1d2420'
+            : z.zoneType === 'STAGE' || z.zoneType === 'ARENA' || z.zoneType === 'RELIGIOUS_CONGREGATION'
+              ? '#21252d'
+              : '#1f2228';
     if (options.showHeatmap && !z.hazardous && z.status !== 'CLOSED') {
-      if (z.occupancyRatio >= critT) {
-        fill = 'rgba(248, 81, 73, 0.34)';
-      } else if (z.occupancyRatio >= highT) {
-        fill = 'rgba(240, 136, 62, 0.28)';
-      } else if (z.occupancyRatio >= elevT) {
-        fill = 'rgba(227, 179, 65, 0.24)';
-      } else {
-        fill = 'rgba(46, 160, 67, 0.20)';
-      }
+      if (z.occupancyRatio >= critT) fill = 'rgba(207, 82, 78, 0.28)';
+      else if (z.occupancyRatio >= highT) fill = 'rgba(208, 119, 59, 0.24)';
+      else if (z.occupancyRatio >= elevT) fill = 'rgba(199, 154, 59, 0.2)';
+      else fill = 'rgba(63, 159, 99, 0.15)';
     } else if (z.hazardous) {
-      fill = 'rgba(248, 81, 73, 0.36)';
+      fill = 'rgba(207, 82, 78, 0.32)';
     }
 
-    ctx.save();
     ctx.fillStyle = fill;
     ctx.strokeStyle = accent;
-    ctx.lineWidth = z.hazardous ? 2.2 : 1.6;
+    ctx.lineWidth = z.hazardous ? 2.0 : 1.4;
     if (z.zoneType === 'EMERGENCY_EXIT' || z.status === 'CLOSED') {
       ctx.setLineDash([4, 3]);
     }
     ctx.fillRect(x0, y0, w, h);
     ctx.strokeRect(x0, y0, w, h);
+    ctx.setLineDash([]);
 
-    if (options.showLabels && w > 38) {
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#d7e0ea';
-      ctx.font = `600 ${Math.max(9, Math.min(12, Math.round(camera.scale * 1.05)))}px Inter, sans-serif`;
+    // Architectural zone interior detail (counter strip, stage deck, medical cross)
+    if (w > 22 && h > 16) {
+      if (z.zoneType === 'FOOD_STALL' || z.zoneType === 'TICKET_COUNTER' || z.zoneType === 'EXHIBITION_BOOTH') {
+        ctx.fillStyle = 'rgba(184, 139, 58, 0.35)';
+        ctx.fillRect(x0 + 3, y0 + 3, w - 6, Math.max(3, h * 0.22));
+      } else if (z.zoneType === 'STAGE' || z.zoneType === 'ARENA' || z.zoneType === 'RELIGIOUS_CONGREGATION') {
+        ctx.fillStyle = 'rgba(131, 152, 178, 0.22)';
+        ctx.fillRect(x0 + 4, y0 + 4, w - 8, h * 0.35);
+      } else if (z.zoneType === 'MEDICAL') {
+        ctx.fillStyle = 'rgba(194, 82, 79, 0.5)';
+        ctx.fillRect(pos.sx - 4, pos.sy - 1.2, 8, 2.4);
+        ctx.fillRect(pos.sx - 1.2, pos.sy - 4, 2.4, 8);
+      }
+    }
+
+    if (options.showLabels && w > 34) {
+      const fontSize = Math.max(9, Math.min(11, Math.round(camera.scale * 1.0)));
+      ctx.font = `600 ${fontSize}px Inter, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      const label = z.name.length > 18 ? `${z.name.slice(0, 17)}…` : z.name;
+      const label = z.name.length > 16 ? `${z.name.slice(0, 15)}…` : z.name;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(20, 21, 24, 0.85)';
+      ctx.strokeText(label, pos.sx, y0 + 4);
+      ctx.fillStyle = '#dde1e7';
       ctx.fillText(label, pos.sx, y0 + 4);
 
-      if (h > 28) {
-        ctx.fillStyle = '#8b98a9';
-        ctx.font = `500 ${Math.max(8, Math.min(10, Math.round(camera.scale * 0.9)))}px monospace`;
+      if (h > 26) {
+        ctx.font = `500 ${Math.max(8, Math.min(9.5, Math.round(camera.scale * 0.85)))}px monospace`;
         ctx.textBaseline = 'bottom';
         const metricsText =
-          z.queueLength > 0 ? `${z.occupancy}/${z.capacity} · q${z.queueLength}` : `${z.occupancy}/${z.capacity}`;
+          z.queueLength > 0 ? `${z.occupancy}/${z.capacity} q:${z.queueLength}` : `${z.occupancy}/${z.capacity}`;
+        ctx.strokeText(metricsText, pos.sx, y0 + h - 3);
+        ctx.fillStyle = '#9aa1ab';
         ctx.fillText(metricsText, pos.sx, y0 + h - 3);
       }
     }
-    ctx.restore();
   }
 }

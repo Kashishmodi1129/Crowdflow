@@ -19,7 +19,7 @@ Large-scale public events—stadium matches, campus festivals, music concerts, r
 
 - **Phase 1 — Zero-STL C++20 Custom DSA Engine:** From-scratch `Graph` (manual adjacency lists + intrusive slot free-list + `HashTable` ID index), bounded/resizable `CircularQueue<T>`, `MinHeap<T>` / `MaxHeap<T>` (Floyd $O(n)$ `heapify`), open-addressed `HashTable<K, V>` (SplitMix64 + FNV-1a + tombstones), `DynamicArray<T>`, `bfs`, `dfs`, blocked-aware `dijkstra`, and weighted `dijkstraWeighted`.
 - **Phase 2 — Deterministic Crowd Simulation Engine & FastAPI (`:8010`):** Discrete-time (`1.0 s` tick) `SimulationEngine` using SplitMix64 + Xorshift64* PRNG, 6 validated venue templates, 8 scenario modes, JSON Lines IPC (`16 MiB` `StreamReader` pipe limit), Pydantic schema validation, and explicit port `8000` rejection.
-- **Phase 3 — Operational Frontend & Interactive Venue Explorer (`:5173`):** Eight dedicated views (**Overview**, **Venue Explorer**, **Simulation Studio**, **Heatmaps**, **Routing & Pathways**, **Queue Management**, **Analytics & Reports**, **Emergency Control**) with clickable zones/corridors and lifecycle controls.
+- **Operational Frontend (`:5173`) — Minimal 5-Section Design:** Consolidated workspace covering **Overview**, **Venues**, **Simulation** (full-width central hero viewport + compact venue/scenario bar, collapsible parameters, live metrics & stall targeting), **Analysis** (Heatmap, Congestion, Adaptive Routing, Queue Information), and **Evacuation** (Emergency types, multi-exit clearance, stranded counts & Final Report).
 - **Phase 4 — Unified 2D & 3D Real-Time Crowd Renderers:** Seamless live switching across **Stickman 2D**, **Particle 2D**, and **Three.js 3D Low-Poly Instanced Humanoids** (`MAX_AGENTS = 2500` across 6 GPU `InstancedMesh` layers) driven from the exact same `schema_version: "2.0.0"` snapshot coordinates `(x, y, heading)`.
 - **Phase 5 — Intelligent Crowd Management & Multi-Exit Evacuation:** Single-pass $O(A)$ coordinate-space density grid, 9-rule persistence/hysteresis congestion detector, `dijkstraWeighted` adaptive routing (`12%` improvement gate + `4`-tick anti-oscillation cooldown), live corridor blocking/`EMERGENCY_ONLY` switching, operator-confirmed queue redistribution, and balanced multi-exit evacuation with `stranded_agents` detection and decision-support disclaimers.
 - **Phase 6 — Benchmarks, Academic Paper & Capstone Documentation:** Reproducible `100–3,000` agent C++ / HTTP / Chrome benchmarks, 20-section [`research/research-paper.md`](research/research-paper.md) with 12 verified academic citations, [`docs/viva-preparation.md`](docs/viva-preparation.md), [`docs/demo-walkthrough.md`](docs/demo-walkthrough.md), installation/testing guides, and full CI/browser verification.
@@ -56,15 +56,13 @@ Large-scale public events—stadium matches, campus festivals, music concerts, r
 
 All visualization modes consume the exact same authoritative backend `SimulationStateSnapshot` without client-side pathfinding:
 
-| Overview (`Crowdflow Command v1.0`) | Stickman 2D (`StickmanRenderer`) | Particle / Dot 2D (`ParticleRenderer`) | 3D Low-Poly (`ThreeDRenderer`) |
+| Overview | Venues | Simulation (3D Low-Poly) | Stickman 2D |
 |---|---|---|---|
-| ![Overview](docs/screenshots/phase6_overview.png) | ![Stickman 2D](docs/screenshots/phase4_stickman_2d.png) | ![Particle 2D](docs/screenshots/phase4_particle_2d.png) | ![3D Low-Poly](docs/screenshots/phase4_3d_lowpoly.png) |
+| ![Overview](docs/screenshots/redesign_overview.png) | ![Venues](docs/screenshots/redesign_venues.png) | ![3D Low-Poly](docs/screenshots/redesign_sim_3d.png) | ![Stickman 2D](docs/screenshots/redesign_sim_stickman.png) |
 
-| Heatmaps & Congestion Alerts | Adaptive Routing & Corridors | Queue Optimization | Emergency & Analytics Reports |
+| Particle 2D | Analysis (Heatmap / Routing / Queues) | Evacuation Control & Report | Live Movement Clips |
 |---|---|---|---|
-| ![Heatmaps](docs/screenshots/phase5_heatmap.png) | ![Routing](docs/screenshots/phase5_routing.png) | ![Queues](docs/screenshots/phase5_queues.png) | ![Analytics](docs/screenshots/phase6_analytics.png) |
-
-Emergency control report preview: [`docs/screenshots/phase5_emergency.png`](docs/screenshots/phase5_emergency.png)
+| ![Particle 2D](docs/screenshots/redesign_sim_particle.png) | ![Analysis](docs/screenshots/redesign_analysis.png) | ![Evacuation](docs/screenshots/redesign_evacuation.png) | [3D Movement (WebM)](docs/screenshots/redesign_3d_movement.webm) · [Stickman Movement (WebM)](docs/screenshots/redesign_stickman_movement.webm) |
 
 ---
 
@@ -72,9 +70,8 @@ Emergency control report preview: [`docs/screenshots/phase5_emergency.png`](docs
 
 ```text
 React + TypeScript + Vite UI (http://127.0.0.1:5173)
-  ├── Overview · Venue Explorer · Simulation Studio · Heatmaps
-  ├── Routing & Pathways · Queue Management · Analytics & Reports · Emergency Control
-  └── Shared Normalization & Interpolation -> Stickman 2D / Particle 2D / Three.js 3D
+  ├── Overview · Venues · Simulation (Main Viewport) · Analysis · Evacuation
+  └── Shared Adaptive Normalization & Interpolation -> 3D Low-Poly / Stickman 2D / Particle 2D
         │ HTTP REST + JSON (schema_version 2.0.0)
 Python FastAPI Service (http://127.0.0.1:8010 — port 8000 explicitly rejected)
   ├── Pydantic Validation · CORS (:5173) · Port Conflict Detection

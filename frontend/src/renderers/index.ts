@@ -15,6 +15,7 @@ export type {
   NormalizedSimulationState,
   NormalizedZone,
   RenderOptions,
+  RenderPerformanceStats,
   RendererCapabilities,
   WorldBounds,
 } from './types';

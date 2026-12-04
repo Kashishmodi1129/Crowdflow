@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../components/layout/AppShell';
-import { SimulationStudioPage } from '../pages/SimulationStudioPage';
-import { VenueExplorerPage } from '../pages/VenueExplorerPage';
+import { SimulationPage } from '../pages/SimulationPage';
+import { VenuesPage } from '../pages/VenuesPage';
 import { SimulationProvider, useSimulation } from '../state/SimulationContext';
 import type { CrowdflowApiClient } from '../services/apiClient';
 
@@ -10,7 +10,7 @@ const Harness: React.FC = () => {
   const { route } = useSimulation();
   return (
     <AppShell>
-      {route === 'simulation-studio' ? <SimulationStudioPage /> : <VenueExplorerPage />}
+      {route === 'simulation' ? <SimulationPage /> : <VenuesPage />}
     </AppShell>
   );
 };
@@ -86,11 +86,11 @@ function makeMockClient(): CrowdflowApiClient {
   } as unknown as CrowdflowApiClient;
 }
 
-describe('VenueExplorerPage zone selection and config prefill', () => {
-  it('opens zone drawer on click and pre-populates Simulation Studio selected_zone_id', async () => {
+describe('VenuesPage zone selection and stall targeting prefill', () => {
+  it('opens zone drawer on click and pre-populates Simulation target zone', async () => {
     const client = makeMockClient();
     render(
-      <SimulationProvider client={client}>
+      <SimulationProvider client={client} initialRoute="venues">
         <Harness />
       </SimulationProvider>,
     );
@@ -99,11 +99,13 @@ describe('VenueExplorerPage zone selection and config prefill', () => {
     fireEvent.click(foodStallNode);
 
     expect(screen.getByText(/Zone #3 · FOOD_STALL/i)).toBeInTheDocument();
-    const configBtn = screen.getByRole('button', { name: /Configure Simulation/i });
-    fireEvent.click(configBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Configure Simulation/i }));
+
+    const settingsBtn = await screen.findByRole('button', { name: /^Settings$/i });
+    fireEvent.click(settingsBtn);
 
     await waitFor(() => {
-      const zoneSelect = screen.getByLabelText(/Selected Zone/i) as HTMLSelectElement;
+      const zoneSelect = screen.getByLabelText(/Target \/ Selected Zone/i) as HTMLSelectElement;
       expect(zoneSelect.value).toBe('3');
     });
   });

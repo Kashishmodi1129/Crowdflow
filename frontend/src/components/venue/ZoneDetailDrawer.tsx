@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRight, Settings, ShieldAlert } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, Play, Settings, ShieldAlert } from 'lucide-react';
 import type {
   PathwaySnapshot,
   VenuePathwayTemplate,
@@ -20,6 +20,12 @@ export const ZoneDetailDrawer: React.FC<{
   hasLiveSession?: boolean;
   onSelectZone: (zoneId: number) => void;
   onConfigureZone: (venueType: VenueTemplateName, zoneId: number) => void;
+  onLaunchTargetZone?: (
+    venueType: VenueTemplateName,
+    zoneId: number,
+    population: number,
+    arrivalRate: number,
+  ) => void;
   onBlockPathway: (venueType: VenueTemplateName, fromId: number, toId: number) => void;
   onToggleLivePathwayBlock?: (fromId: number, toId: number, blocked: boolean) => void;
 }> = ({
@@ -32,20 +38,23 @@ export const ZoneDetailDrawer: React.FC<{
   hasLiveSession = false,
   onSelectZone,
   onConfigureZone,
+  onLaunchTargetZone,
   onBlockPathway,
   onToggleLivePathwayBlock,
 }) => {
+  const [targetPop, setTargetPop] = useState<number>(180);
+  const [targetArrival, setTargetArrival] = useState<number>(120);
+
   if (!selectedZone && !selectedPathway) {
     return (
       <Panel
-        title="Contextual Inspector"
-        subtitle="Select a zone or pathway on the floor plan"
+        title="Inspector"
+        subtitle="Select a zone or pathway"
       >
-        <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-          Click any zone (such as <span className="mono">Food Stall A</span>,{' '}
-          <span className="mono">Main Entrance</span>, or{' '}
-          <span className="mono">Emergency Exit</span>) to view its capacity, queue metrics,
-          and connected pathways, or click a corridor to configure a pathway closure.
+        <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 12.5 }}>
+          Select any zone (<span className="mono">Food Stall A</span>,{' '}
+          <span className="mono">Main Entrance</span>,{' '}
+          <span className="mono">Emergency Exit</span>) to view capacity, queues, and pathways, or select a pathway to block/open it.
         </p>
       </Panel>
     );
@@ -54,39 +63,37 @@ export const ZoneDetailDrawer: React.FC<{
   if (selectedPathway && !selectedZone) {
     const info = selectedPathway.info;
     const liveLoad =
-      info && 'current_load' in info ? `${info.current_load} / ${info.capacity}` : 'Unavailable (no active sim)';
+      info && 'current_load' in info ? `${info.current_load} / ${info.capacity}` : 'No live session';
     return (
       <Panel
-        title="Pathway Inspector"
+        title="Pathway"
         subtitle={`${zoneNameLookup.get(selectedPathway.from) ?? selectedPathway.from} ↔ ${zoneNameLookup.get(selectedPathway.to) ?? selectedPathway.to}`}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="context-row">
-            <span className="context-label">Endpoints</span>
-            <span className="mono">
+          <div className="rail-row">
+            <span className="rail-label">Endpoints</span>
+            <span className="rail-value">
               #{selectedPathway.from} → #{selectedPathway.to}
             </span>
           </div>
           {info ? (
             <>
-              <div className="context-row">
-                <span className="context-label">Distance &amp; Capacity</span>
-                <span className="mono">
-                  {info.distance.toFixed(1)} m · cap {info.capacity}
+              <div className="rail-row">
+                <span className="rail-label">Distance / Cap</span>
+                <span className="rail-value">
+                  {info.distance.toFixed(1)}m · {info.capacity}
                 </span>
               </div>
-              <div className="context-row">
-                <span className="context-label">Current Load</span>
-                <span className="mono">{liveLoad}</span>
+              <div className="rail-row">
+                <span className="rail-label">Load</span>
+                <span className="rail-value">{liveLoad}</span>
               </div>
-              <div className="context-row">
-                <span className="context-label">Status</span>
-                <div>
-                  <StatusBadge
-                    label={info.blocked ? 'BLOCKED' : 'OPEN'}
-                    tone={info.blocked ? 'red' : 'green'}
-                  />
-                </div>
+              <div className="rail-row">
+                <span className="rail-label">Status</span>
+                <StatusBadge
+                  label={info.blocked ? 'BLOCKED' : 'OPEN'}
+                  tone={info.blocked ? 'red' : 'green'}
+                />
               </div>
             </>
           ) : null}
@@ -102,17 +109,16 @@ export const ZoneDetailDrawer: React.FC<{
                 )
               }
             >
-              <ShieldAlert size={15} />
-              {info?.blocked ? 'Unblock Pathway in Live Session' : 'Block Pathway in Live Session'}
+              <ShieldAlert size={14} />
+              {info?.blocked ? 'Reopen Pathway' : 'Block Pathway'}
             </button>
           ) : null}
           <button
             type="button"
-            className="btn btn-danger"
+            className="btn"
             onClick={() => onBlockPathway(venueType, selectedPathway.from, selectedPathway.to)}
           >
-            <ShieldAlert size={15} />
-            Configure Blocked Pathway
+            Configure Scenario with Closure
           </button>
         </div>
       </Panel>
@@ -121,6 +127,12 @@ export const ZoneDetailDrawer: React.FC<{
 
   const z = selectedZone!;
   const queueCap = 'queue_capacity' in z ? z.queue_capacity : null;
+  const isStallOrService =
+    z.zone_type === 'FOOD_STALL' ||
+    z.zone_type === 'TICKET_COUNTER' ||
+    z.zone_type === 'SECURITY_CHECK' ||
+    z.zone_type === 'MEDICAL' ||
+    z.zone_type === 'WASHROOM';
 
   return (
     <Panel
@@ -129,59 +141,93 @@ export const ZoneDetailDrawer: React.FC<{
       actions={
         liveZone ? (
           <StatusBadge label={liveZone.status} tone={toneForZoneStatus(liveZone.status)} />
-        ) : (
-          <StatusBadge label="TEMPLATE" tone="neutral" />
-        )
+        ) : undefined
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-          <div className="metric-card">
-            <div className="metric-label">Capacity</div>
-            <div className="metric-value">{z.capacity}</div>
-            {queueCap !== null ? (
-              <div className="metric-detail">Queue max: {queueCap}</div>
-            ) : null}
-          </div>
-          <div className="metric-card">
-            <div className="metric-label">Occupancy</div>
-            <div className="metric-value">
-              {liveZone ? `${liveZone.occupancy}` : '—'}
-            </div>
-            <div className="metric-detail">
-              {liveZone
-                ? `${(liveZone.occupancy_ratio * 100).toFixed(1)}% of capacity`
-                : 'No active simulation'}
-            </div>
-          </div>
-          <div className="metric-card">
-            <div className="metric-label">Queue Length</div>
-            <div className="metric-value">
-              {liveZone ? liveZone.queue_length : '—'}
-            </div>
-            <div className="metric-detail">
-              {z.service_rate > 0 ? `Service: ${z.service_rate}/min` : 'Non-service zone'}
-            </div>
-          </div>
-          <div className="metric-card">
-            <div className="metric-label">Avg Wait Time</div>
-            <div className="metric-value">
-              {liveZone && liveZone.average_wait_time > 0
-                ? `${liveZone.average_wait_time.toFixed(1)}s`
-                : '—'}
-            </div>
-            <div className="metric-detail">
-              Coords: ({z.x.toFixed(0)}m, {z.y.toFixed(0)}m)
-            </div>
-          </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="rail-row">
+          <span className="rail-label">Capacity{queueCap !== null ? ` (Queue max ${queueCap})` : ''}</span>
+          <span className="rail-value">{z.capacity}</span>
         </div>
+        <div className="rail-row">
+          <span className="rail-label">Occupancy</span>
+          <span className="rail-value">
+            {liveZone ? `${liveZone.occupancy} (${(liveZone.occupancy_ratio * 100).toFixed(1)}%)` : '—'}
+          </span>
+        </div>
+        <div className="rail-row">
+          <span className="rail-label">Queue / Service</span>
+          <span className="rail-value">
+            {liveZone ? `${liveZone.queue_length}` : '0'} · {z.service_rate > 0 ? `${z.service_rate}/min` : 'Non-service'}
+          </span>
+        </div>
+        <div className="rail-row">
+          <span className="rail-label">Avg Wait</span>
+          <span className="rail-value">
+            {liveZone && liveZone.average_wait_time > 0 ? `${liveZone.average_wait_time.toFixed(1)}s` : '—'}
+          </span>
+        </div>
+
+        {isStallOrService && onLaunchTargetZone ? (
+          <div
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 'var(--radius-sm)',
+              padding: 10,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div className="context-label">Target Stall Simulation</div>
+            <div className="form-grid">
+              <div className="form-field">
+                <label className="form-label" htmlFor="stall-pop">
+                  Population
+                </label>
+                <input
+                  id="stall-pop"
+                  type="number"
+                  min={10}
+                  max={5000}
+                  className="form-control mono"
+                  value={targetPop}
+                  onChange={(e) => setTargetPop(Number(e.target.value))}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label" htmlFor="stall-arrival">
+                  Arrival (/min)
+                </label>
+                <input
+                  id="stall-arrival"
+                  type="number"
+                  min={5}
+                  max={5000}
+                  className="form-control mono"
+                  value={targetArrival}
+                  onChange={(e) => setTargetArrival(Number(e.target.value))}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onLaunchTargetZone(venueType, z.id, targetPop, targetArrival)}
+            >
+              <Play size={13} />
+              Run Targeting {z.name}
+            </button>
+          </div>
+        ) : null}
 
         <button
           type="button"
-          className="btn btn-primary"
+          className="btn"
           onClick={() => onConfigureZone(venueType, z.id)}
         >
-          <Settings size={15} />
+          <Settings size={14} />
           Configure Simulation
         </button>
 
@@ -190,9 +236,9 @@ export const ZoneDetailDrawer: React.FC<{
             Connected Pathways ({connectedPathways.length})
           </div>
           {connectedPathways.length === 0 ? (
-            <div className="form-hint">No outgoing pathways listed.</div>
+            <div className="form-hint">No outgoing pathways.</div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               {connectedPathways.map((p) => {
                 const neighborId = p.from === z.id ? p.to : p.from;
                 const neighborName = zoneNameLookup.get(neighborId) ?? `Zone #${neighborId}`;
@@ -206,14 +252,12 @@ export const ZoneDetailDrawer: React.FC<{
                     style={{ justifyContent: 'space-between', width: '100%' }}
                     onClick={() => onSelectZone(neighborId)}
                   >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                       <ArrowRight size={12} />
-                      <span>
-                        #{neighborId} {neighborName}
-                      </span>
+                      <span>{neighborName}</span>
                     </span>
-                    <span className="mono" style={{ color: p.blocked ? '#ff7b72' : 'var(--text-secondary)' }}>
-                      {p.distance.toFixed(1)}m · {p.blocked ? 'BLOCKED' : loadText}
+                    <span className="mono" style={{ color: p.blocked ? '#e0726e' : 'var(--text-secondary)' }}>
+                      {p.distance.toFixed(0)}m · {p.blocked ? 'BLOCKED' : loadText}
                     </span>
                   </button>
                 );

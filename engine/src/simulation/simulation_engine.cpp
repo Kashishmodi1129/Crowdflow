@@ -939,6 +939,19 @@ int SimulationEngine::selectEntranceZoneId() {
 }
 
 int SimulationEngine::selectInitialDestinationZoneId(int entrance_id) {
+    if (config_.selected_zone_id >= 0 && config_.scenario != ScenarioType::STALL_CLOSURE) {
+        const ZoneState* targeted = getZone(config_.selected_zone_id);
+        if (targeted != nullptr && !targeted->closed && !targeted->hazardous &&
+            !targeted->arrivals_restricted && targeted->id != entrance_id &&
+            !targeted->isExitZone()) {
+            const dsa::PathResult targeted_path =
+                dsa::dijkstra(graph_, entrance_id, targeted->id);
+            if (targeted_path.found && rng_.nextInt(0, 99) < 75) {
+                return targeted->id;
+            }
+        }
+    }
+
     dsa::DynamicArray<int> candidates(activity_ids_.size());
     for (std::size_t i = 0; i < activity_ids_.size(); ++i) {
         const ZoneState* z = getZone(activity_ids_[i]);

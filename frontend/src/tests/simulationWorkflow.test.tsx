@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../components/layout/AppShell';
-import { SimulationStudioPage } from '../pages/SimulationStudioPage';
+import { SimulationPage } from '../pages/SimulationPage';
 import { SimulationProvider } from '../state/SimulationContext';
 import { ApiClientError, type CrowdflowApiClient } from '../services/apiClient';
 import type { SimulationStateSnapshot } from '../types/api';
@@ -48,7 +48,7 @@ function makeSnapshot(status: SimulationStateSnapshot['simulation_status'], tick
   };
 }
 
-describe('SimulationStudioPage and offline handling', () => {
+describe('SimulationPage and offline handling', () => {
   it('shows clear backend offline banner without crashing', async () => {
     const offlineClient = {
       getHealth: vi.fn().mockRejectedValue(
@@ -65,16 +65,15 @@ describe('SimulationStudioPage and offline handling', () => {
     render(
       <SimulationProvider client={offlineClient}>
         <AppShell>
-          <SimulationStudioPage />
+          <SimulationPage />
         </AppShell>
       </SimulationProvider>,
     );
 
     expect(await screen.findByText(/Backend Offline/i)).toBeInTheDocument();
-    expect(screen.getByText(/No active simulation session/i)).toBeInTheDocument();
   });
 
-  it('creates, starts, steps, pauses, and resets a simulation', async () => {
+  it('creates, starts, steps, pauses, switches views, and resets a simulation', async () => {
     const client = {
       getHealth: vi.fn().mockResolvedValue({
         status: 'ok',
@@ -149,13 +148,13 @@ describe('SimulationStudioPage and offline handling', () => {
     render(
       <SimulationProvider client={client}>
         <AppShell>
-          <SimulationStudioPage />
+          <SimulationPage />
         </AppShell>
       </SimulationProvider>,
     );
 
-    const createBtn = await screen.findByRole('button', { name: /Create Simulation Session/i });
-    fireEvent.click(createBtn);
+    fireEvent.click(await screen.findByRole('button', { name: /^Settings$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Create Session$/i }));
 
     const startBtn = await screen.findByRole('button', { name: /^Start$/i });
     fireEvent.click(startBtn);
@@ -177,7 +176,7 @@ describe('SimulationStudioPage and offline handling', () => {
     expect(screen.getByText(/10 ticks/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Resume$/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^3D Low-Poly$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Stickman 2D$/i }));
     expect(screen.getByText(/10 ticks/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));

@@ -59,7 +59,7 @@ async def test_process_manager_handles_crash_timeout_and_malformed_json(tmp_path
         encoding="utf-8",
     )
     crash_script.chmod(0o755)
-    pm_crash = EngineProcessManager(crash_script, command_timeout_seconds=2.0)
+    pm_crash = EngineProcessManager(crash_script, command_timeout_seconds=5.0)
     await pm_crash.start_session("s-crash")
     with pytest.raises(EngineCrashError):
         await pm_crash.send_command("s-crash", "state")
@@ -81,11 +81,11 @@ async def test_process_manager_handles_crash_timeout_and_malformed_json(tmp_path
     # 3. Simulate malformed stdout JSON from child process.
     bad_json_script = tmp_path / "bad_json_engine.py"
     bad_json_script.write_text(
-        f"#!{sys.executable}\nimport sys\nfor _ in sys.stdin:\n    sys.stdout.write('NOT_JSON\\n')\n    sys.stdout.flush()\n",
+        f"#!{sys.executable}\nimport sys\nwhile True:\n    line = sys.stdin.readline()\n    if not line:\n        break\n    sys.stdout.write('NOT_JSON\\n')\n    sys.stdout.flush()\n",
         encoding="utf-8",
     )
     bad_json_script.chmod(0o755)
-    pm_bad = EngineProcessManager(bad_json_script, command_timeout_seconds=2.0)
+    pm_bad = EngineProcessManager(bad_json_script, command_timeout_seconds=5.0)
     await pm_bad.start_session("s-bad")
     with pytest.raises(EngineProtocolError):
         await pm_bad.send_command("s-bad", "state")

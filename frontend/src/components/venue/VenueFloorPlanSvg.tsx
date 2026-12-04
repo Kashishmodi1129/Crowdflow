@@ -55,41 +55,41 @@ export function getOccupancyTier(ratio: number, status?: string): {
   fill: string;
 } {
   if (status === 'CLOSED') {
-    return { label: 'Closed', stroke: '#6c7a8c', fill: 'rgba(108, 122, 140, 0.16)' };
+    return { label: 'Closed', stroke: '#6c727d', fill: 'rgba(108, 114, 125, 0.14)' };
   }
   if (status === 'OVERLOADED' || ratio >= 1.0) {
-    return { label: 'Critical', stroke: '#f85149', fill: 'rgba(248, 81, 73, 0.28)' };
+    return { label: 'Critical', stroke: '#cf524e', fill: 'rgba(207, 82, 78, 0.24)' };
   }
   if (ratio >= 0.75) {
-    return { label: 'High', stroke: '#db6d28', fill: 'rgba(219, 109, 40, 0.25)' };
+    return { label: 'High', stroke: '#d0773b', fill: 'rgba(208, 119, 59, 0.22)' };
   }
   if (ratio >= 0.4) {
-    return { label: 'Moderate', stroke: '#d29922', fill: 'rgba(210, 153, 34, 0.22)' };
+    return { label: 'Moderate', stroke: '#c79a3b', fill: 'rgba(199, 154, 59, 0.20)' };
   }
-  return { label: 'Low', stroke: '#2ea043', fill: 'rgba(46, 160, 67, 0.18)' };
+  return { label: 'Low', stroke: '#3f9f63', fill: 'rgba(63, 159, 99, 0.16)' };
 }
 
 function getZoneAccent(zoneType: string): string {
   switch (zoneType) {
     case 'ENTRANCE':
-      return '#2ea043';
+      return '#4ea86d';
     case 'EXIT':
     case 'EMERGENCY_EXIT':
-      return '#39c5cf';
+      return '#5c9cad';
     case 'FOOD_STALL':
     case 'TICKET_COUNTER':
     case 'EXHIBITION_BOOTH':
-      return '#d29922';
+      return '#b88b3a';
     case 'SECURITY_CHECK':
-      return '#388bfd';
+      return '#6889b2';
     case 'MEDICAL':
-      return '#f85149';
+      return '#c2524f';
     case 'STAGE':
     case 'ARENA':
     case 'RELIGIOUS_CONGREGATION':
-      return '#79c0ff';
+      return '#8398b2';
     default:
-      return '#6c7a8c';
+      return '#555b66';
   }
 }
 
@@ -159,14 +159,14 @@ export const VenueFloorPlanSvg: React.FC<{
             <path
               d="M 40 0 L 0 0 0 40"
               fill="none"
-              stroke="#151d27"
+              stroke="#20232a"
               strokeWidth="1"
             />
           </pattern>
         </defs>
 
-        <rect width="1000" height="600" fill="#090d12" />
-        <rect x="24" y="24" width="952" height="552" fill="url(#cf-grid)" stroke="#1f2937" strokeWidth="1" />
+        <rect width="1000" height="600" fill="#141518" />
+        <rect x="24" y="24" width="952" height="552" fill="url(#cf-grid)" stroke="#2b2f36" strokeWidth="1" />
 
         {/* Pathways */}
         {corridors.map((c) => {
@@ -179,12 +179,12 @@ export const VenueFloorPlanSvg: React.FC<{
           const midX = (pA.cx + pB.cx) / 2;
           const midY = (pA.cy + pB.cy) / 2;
           const strokeColor = c.blocked
-            ? '#f85149'
+            ? '#cf524e'
             : isSelected
-              ? '#79c0ff'
+              ? '#c8cdd5'
               : c.totalLoad > 0
-                ? '#388bfd'
-                : '#2d3a4b';
+                ? '#5c83b0'
+                : '#2d313a';
 
           return (
             <g
@@ -218,14 +218,14 @@ export const VenueFloorPlanSvg: React.FC<{
                     width="44"
                     height="20"
                     rx="3"
-                    fill="#0e141c"
-                    stroke={c.blocked ? '#f85149' : '#324054'}
+                    fill="#16181c"
+                    stroke={c.blocked ? '#cf524e' : '#373c45'}
                     strokeWidth="1"
                   />
                   <text
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fill={c.blocked ? '#ff7b72' : '#9ecbff'}
+                    fill={c.blocked ? '#e0726e' : '#b8bec8'}
                     fontSize="10"
                     fontFamily="var(--font-mono)"
                   >
@@ -253,7 +253,7 @@ export const VenueFloorPlanSvg: React.FC<{
           const occRatio = z.occupancy_ratio ?? 0;
           const tier = getOccupancyTier(occRatio, z.status);
           const accent = displayMode === 'heatmap' && hasLiveOcc ? tier.stroke : getZoneAccent(z.zone_type);
-          const fill = displayMode === 'heatmap' && hasLiveOcc ? tier.fill : '#121923';
+          const fill = displayMode === 'heatmap' && hasLiveOcc ? tier.fill : '#1c1e24';
 
           return (
             <g
@@ -277,9 +277,9 @@ export const VenueFloorPlanSvg: React.FC<{
                   y={-height / 2 - 4}
                   width={width + 8}
                   height={height + 8}
-                  rx="6"
+                  rx="3"
                   fill="none"
-                  stroke="#388bfd"
+                  stroke="#d4d8df"
                   strokeWidth="2"
                 />
               ) : null}
@@ -324,7 +324,7 @@ export const VenueFloorPlanSvg: React.FC<{
                 x="0"
                 y={height / 2 - 7}
                 textAnchor="middle"
-                fill={hasLiveOcc ? '#9ecbff' : '#6c7a8c'}
+                fill={hasLiveOcc ? '#b8bec8' : '#707682'}
                 fontSize="9.5"
                 fontFamily="var(--font-mono)"
               >
@@ -338,10 +338,10 @@ export const VenueFloorPlanSvg: React.FC<{
 
         {/* Architectural Scale Bar */}
         <g transform="translate(38, 558)">
-          <line x1="0" y1="0" x2="84" y2="0" stroke="#485b75" strokeWidth="2" />
-          <line x1="0" y1="-4" x2="0" y2="4" stroke="#485b75" strokeWidth="2" />
-          <line x1="84" y1="-4" x2="84" y2="4" stroke="#485b75" strokeWidth="2" />
-          <text x="92" y="4" fill="#6c7a8c" fontSize="10" fontFamily="var(--font-mono)">
+          <line x1="0" y1="0" x2="84" y2="0" stroke="#454a54" strokeWidth="2" />
+          <line x1="0" y1="-4" x2="0" y2="4" stroke="#454a54" strokeWidth="2" />
+          <line x1="84" y1="-4" x2="84" y2="4" stroke="#454a54" strokeWidth="2" />
+          <text x="92" y="4" fill="#707682" fontSize="10" fontFamily="var(--font-mono)">
             10m grid · Click any zone or pathway to inspect
           </text>
         </g>

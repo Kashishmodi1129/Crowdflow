@@ -90,15 +90,17 @@ Native C++ Intelligence Sub-Pass Mean Latency (Spatial Grid + Congestion + Queue
 
 ---
 
-## 6. Headless Chrome Canvas & WebGL Frame Render Benchmarks
+## 6. Headless Chrome Canvas & WebGL Frame Render Benchmarks (`SwiftShader` Software Rasterizer)
 
-Measured in Simulation Studio via `requestAnimationFrame` callback deltas (`24` sampled frame intervals per renderer mode on headless Chromium `--use-angle=swiftshader`):
+Measured live during continuous simulation playback inside the redesigned Simulation view via `requestAnimationFrame` callback deltas (`30` sampled frame intervals per mode on macOS Intel i5-5350U running headless Chromium `--use-angle=swiftshader` without hardware GPU acceleration):
 
-| Active Agents | Stickman 2D (`mean / p95 / FPS`) | Particle 2D (`mean / p95 / FPS`) | 3D Low-Poly Instanced (`mean / p95 / FPS`) |
+| Active Agents | 3D Low-Poly Instanced (`FPS / mean / p50 / p95 / heap`) | Stickman 2D (`FPS / mean / p50 / p95 / heap`) | Particle 2D (`FPS / mean / p50 / p95 / heap`) |
 |---:|---|---|---|
-| `100` | `117.35 ms` / `100.0 ms` / `8.5 FPS` | `68.05 ms` / `100.0 ms` / `14.7 FPS` | `130.55 ms` / `166.6 ms` / `7.7 FPS` |
-| `500` | `262.49 ms` / `316.6 ms` / `3.8 FPS` | `143.74 ms` / `233.4 ms` / `7.0 FPS` | `234.02 ms` / `283.3 ms` / `4.3 FPS` |
-| `1,000` | `488.88 ms` / `550.0 ms` / `2.0 FPS` | `271.52 ms` / `483.4 ms` / `3.7 FPS` | `383.32 ms` / `466.7 ms` / `2.6 FPS` |
+| `100` | `7.3 FPS` · `137.77 ms` · `133.3 ms` · `183.3 ms` · `42 MB` | `8.2 FPS` · `122.22 ms` · `116.7 ms` · `199.9 ms` · `24.5 MB` | `10.2 FPS` · `98.33 ms` · `83.4 ms` · `149.9 ms` · `40.9 MB` |
+| `500` | `4.6 FPS` · `216.66 ms` · `200.0 ms` · `400.0 ms` · `43.3 MB` | `3.1 FPS` · `321.66 ms` · `316.6 ms` · `516.6 ms` · `17.8 MB` | `3.7 FPS` · `268.88 ms` · `266.7 ms` · `349.9 ms` · `32.7 MB` |
+| `1,000` | `4.6 FPS` · `218.88 ms` · `216.6 ms` · `283.4 ms` · `47.3 MB` | `2.5 FPS` · `396.65 ms` · `416.7 ms` · `616.6 ms` · `47.3 MB` | `1.8 FPS` · `542.20 ms` · `483.3 ms` · `783.2 ms` · `34.7 MB` |
+
+> **Hardware vs Software Rendering Distinction:** Headless Chromium's CPU-emulated SwiftShader rasterizer shares CPU cores with FastAPI + C++ JSON stepping during live play and is substantially slower than desktop hardware OpenGL/Metal WebGL (`100` and `500` agent 30 FPS targets require hardware GPU acceleration). Under adaptive LOD (`shadowMap` disabled `>250`, DPR `1.0` `>350`, compact arms `>750`), `ThreeDRenderer` improved from `383.32 ms` (`2.6 FPS`) to `218.88 ms` (`4.6 FPS`) at `1,000` agents even on SwiftShader.
 
 ---
 

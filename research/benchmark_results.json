@@ -322,5 +322,89 @@
         }
       }
     ]
+  },
+  "redesign_chrome_benchmarks": {
+    "environment": "Headless Chrome ANGLE SwiftShader WebGL / Canvas 2D (1520x980) on macOS Intel i5-5350U",
+    "note": "Reflects software-rasterized WebGL & Canvas performance with adaptive DPR and batched rendering; hardware GPU frame rates differ.",
+    "results": [
+      {
+        "target_population": 100,
+        "renderers": {
+          "three_d": {
+            "fps": 7.3,
+            "frame_mean_ms": 137.77,
+            "frame_p50_ms": 133.3,
+            "frame_p95_ms": 183.3,
+            "js_heap_mb": 42
+          },
+          "stickman_2d": {
+            "fps": 8.2,
+            "frame_mean_ms": 122.22,
+            "frame_p50_ms": 116.7,
+            "frame_p95_ms": 199.9,
+            "js_heap_mb": 24.5
+          },
+          "particle_2d": {
+            "fps": 10.2,
+            "frame_mean_ms": 98.33,
+            "frame_p50_ms": 83.4,
+            "frame_p95_ms": 149.9,
+            "js_heap_mb": 40.9
+          }
+        }
+      },
+      {
+        "target_population": 500,
+        "renderers": {
+          "three_d": {
+            "fps": 4.6,
+            "frame_mean_ms": 216.66,
+            "frame_p50_ms": 200.0,
+            "frame_p95_ms": 400.0,
+            "js_heap_mb": 43.3
+          },
+          "stickman_2d": {
+            "fps": 3.1,
+            "frame_mean_ms": 321.66,
+            "frame_p50_ms": 316.6,
+            "frame_p95_ms": 516.6,
+            "js_heap_mb": 17.8
+          },
+          "particle_2d": {
+            "fps": 3.7,
+            "frame_mean_ms": 268.88,
+            "frame_p50_ms": 266.7,
+            "frame_p95_ms": 349.9,
+            "js_heap_mb": 32.7
+          }
+        }
+      },
+      {
+        "target_population": 1000,
+        "renderers": {
+          "three_d": {
+            "fps": 4.6,
+            "frame_mean_ms": 218.88,
+            "frame_p50_ms": 216.6,
+            "frame_p95_ms": 283.4,
+            "js_heap_mb": 47.3
+          },
+          "stickman_2d": {
+            "fps": 2.5,
+            "frame_mean_ms": 396.65,
+            "frame_p50_ms": 416.7,
+            "frame_p95_ms": 616.6,
+            "js_heap_mb": 47.3
+          },
+          "particle_2d": {
+            "fps": 1.8,
+            "frame_mean_ms": 542.2,
+            "frame_p50_ms": 483.3,
+            "frame_p95_ms": 783.2,
+            "js_heap_mb": 34.7
+          }
+        }
+      }
+    ]
   }
 }

@@ -1,14 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { VISUALIZATION_MODES } from '../../renderers';
 import type {
   CreateSimulationPayload,
   ScenarioName,
   VenueDetailResponse,
   VenueSummary,
   VenueTemplateName,
-  VisualizationMode,
 } from '../../types/api';
-import { StatusBadge } from '../common/StatusBadge';
 
 const SCENARIOS: Array<{ value: ScenarioName; label: string }> = [
   { value: 'NORMAL_CROWD', label: 'Normal Crowd' },
@@ -25,21 +22,17 @@ export const SimulationConfigForm: React.FC<{
   venues: VenueSummary[];
   venueDetail: VenueDetailResponse | null;
   draft: CreateSimulationPayload;
-  visualizationMode: VisualizationMode;
   busy: boolean;
   onSelectVenue: (venueType: VenueTemplateName) => void;
   onChangeDraft: (next: CreateSimulationPayload) => void;
-  onChangeVisualizationMode: (mode: VisualizationMode) => void;
   onSubmit: (payload: CreateSimulationPayload) => void;
 }> = ({
   venues,
   venueDetail,
   draft,
-  visualizationMode,
   busy,
   onSelectVenue,
   onChangeDraft,
-  onChangeVisualizationMode,
   onSubmit,
 }) => {
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -77,35 +70,31 @@ export const SimulationConfigForm: React.FC<{
   const validateAndSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!Number.isInteger(draft.total_population) || draft.total_population < 0 || draft.total_population > 50000) {
-      setValidationError('Total population must be an integer between 0 and 50,000.');
+      setValidationError('Population must be 0 to 50,000.');
       return;
     }
     if (draft.arrival_rate < 0 || draft.arrival_rate > 5000) {
-      setValidationError('Arrival rate must be between 0 and 5000 agents/min.');
+      setValidationError('Arrival rate must be 0 to 5000 /min.');
       return;
     }
     if (draft.service_rate < 0 || draft.service_rate > 5000) {
-      setValidationError('Service rate must be between 0 and 5000 agents/min.');
+      setValidationError('Service rate must be 0 to 5000 /min.');
       return;
     }
     if (draft.duration_seconds <= 0 || draft.duration_seconds > 86400) {
-      setValidationError('Duration must be > 0 and <= 86400 seconds.');
+      setValidationError('Duration must be 1 to 86400 s.');
       return;
     }
     if (draft.tick_interval_seconds <= 0 || draft.tick_interval_seconds > 60) {
-      setValidationError('Tick interval must be > 0 and <= 60 seconds.');
+      setValidationError('Tick interval must be > 0 and <= 60 s.');
       return;
     }
     if (!Number.isInteger(draft.random_seed) || draft.random_seed < 0) {
-      setValidationError('Random seed must be a non-negative integer.');
+      setValidationError('Seed must be >= 0.');
       return;
     }
     if (draft.surge_end_time < draft.surge_start_time) {
-      setValidationError('Surge end time must be greater than or equal to surge start time.');
-      return;
-    }
-    if (draft.simulation_speed <= 0 || draft.simulation_speed > 100) {
-      setValidationError('Simulation speed must be > 0 and <= 100.');
+      setValidationError('Surge end time must be >= start time.');
       return;
     }
     setValidationError(null);
@@ -113,11 +102,11 @@ export const SimulationConfigForm: React.FC<{
   };
 
   return (
-    <form onSubmit={validateAndSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <form onSubmit={validateAndSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div className="form-grid">
         <div className="form-field full-width">
           <label className="form-label" htmlFor="cfg-venue">
-            Venue Template
+            Venue
           </label>
           <select
             id="cfg-venue"
@@ -128,7 +117,7 @@ export const SimulationConfigForm: React.FC<{
             {venues.length > 0 ? (
               venues.map((v) => (
                 <option key={v.id} value={v.id}>
-                  {v.name} ({v.id})
+                  {v.name}
                 </option>
               ))
             ) : (
@@ -151,7 +140,7 @@ export const SimulationConfigForm: React.FC<{
           >
             {SCENARIOS.map((s) => (
               <option key={s.value} value={s.value}>
-                {s.label} ({s.value})
+                {s.label}
               </option>
             ))}
           </select>
@@ -159,7 +148,7 @@ export const SimulationConfigForm: React.FC<{
 
         <div className="form-field">
           <label className="form-label" htmlFor="cfg-pop">
-            Total Population
+            Population
           </label>
           <input
             id="cfg-pop"
@@ -176,7 +165,7 @@ export const SimulationConfigForm: React.FC<{
 
         <div className="form-field">
           <label className="form-label" htmlFor="cfg-arrival">
-            Arrival Rate (/min)
+            Arrival (/min)
           </label>
           <input
             id="cfg-arrival"
@@ -194,7 +183,7 @@ export const SimulationConfigForm: React.FC<{
 
         <div className="form-field">
           <label className="form-label" htmlFor="cfg-service">
-            Service Rate Override (/min)
+            Service (/min)
           </label>
           <input
             id="cfg-service"
@@ -208,12 +197,11 @@ export const SimulationConfigForm: React.FC<{
               onChangeDraft({ ...draft, service_rate: Number(e.target.value) })
             }
           />
-          <span className="form-hint">0 = use template defaults</span>
         </div>
 
         <div className="form-field">
           <label className="form-label" htmlFor="cfg-duration">
-            Duration (seconds)
+            Duration (s)
           </label>
           <input
             id="cfg-duration"
@@ -230,7 +218,7 @@ export const SimulationConfigForm: React.FC<{
 
         <div className="form-field">
           <label className="form-label" htmlFor="cfg-tick">
-            Tick Interval (s)
+            Tick (s)
           </label>
           <input
             id="cfg-tick"
@@ -264,7 +252,7 @@ export const SimulationConfigForm: React.FC<{
 
         <div className="form-field full-width">
           <label className="form-label" htmlFor="cfg-zone">
-            Selected Zone (Stall Closure / Crowd Surge)
+            Target / Selected Zone
           </label>
           <select
             id="cfg-zone"
@@ -277,10 +265,10 @@ export const SimulationConfigForm: React.FC<{
               })
             }
           >
-            <option value="">Default / Auto-select for scenario</option>
+            <option value="">Distributed across venue</option>
             {(venueDetail?.zones ?? []).map((z) => (
               <option key={z.id} value={z.id}>
-                #{z.id} {z.name} ({z.zone_type})
+                #{z.id} {z.name}
               </option>
             ))}
           </select>
@@ -288,7 +276,7 @@ export const SimulationConfigForm: React.FC<{
 
         <div className="form-field full-width">
           <label className="form-label" htmlFor="cfg-blocked">
-            Blocked Pathway (for BLOCKED_PATHWAY / CUSTOM)
+            Blocked Pathway
           </label>
           <select
             id="cfg-blocked"
@@ -313,7 +301,7 @@ export const SimulationConfigForm: React.FC<{
               }
             }}
           >
-            <option value="">None (or scenario default)</option>
+            <option value="">None (scenario default)</option>
             {uniquePathwayPairs.map((p) => (
               <option key={p.key} value={p.key}>
                 {p.label}
@@ -324,7 +312,7 @@ export const SimulationConfigForm: React.FC<{
 
         <div className="form-field">
           <label className="form-label" htmlFor="cfg-surge-mult">
-            Surge Multiplier
+            Surge Mult
           </label>
           <input
             id="cfg-surge-mult"
@@ -336,24 +324,6 @@ export const SimulationConfigForm: React.FC<{
             value={draft.surge_multiplier}
             onChange={(e) =>
               onChangeDraft({ ...draft, surge_multiplier: Number(e.target.value) })
-            }
-          />
-        </div>
-
-        <div className="form-field">
-          <label className="form-label" htmlFor="cfg-speed">
-            Playback Speed (×)
-          </label>
-          <input
-            id="cfg-speed"
-            type="number"
-            min={0.5}
-            max={100}
-            step="any"
-            className="form-control mono"
-            value={draft.simulation_speed}
-            onChange={(e) =>
-              onChangeDraft({ ...draft, simulation_speed: Number(e.target.value) })
             }
           />
         </div>
@@ -374,7 +344,7 @@ export const SimulationConfigForm: React.FC<{
           />
         </div>
 
-        <div className="form-field">
+        <div className="form-field full-width">
           <label className="form-label" htmlFor="cfg-surge-end">
             Surge End (s)
           </label>
@@ -391,46 +361,10 @@ export const SimulationConfigForm: React.FC<{
         </div>
       </div>
 
-      {/* Phase 4 Visualization Mode Preference */}
-      <div>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 6,
-          }}
-        >
-          <span className="form-label">Visualization Mode</span>
-          <StatusBadge label="LIVE RENDERERS" tone="green" />
-        </div>
-        <div className="viz-mode-grid">
-          {VISUALIZATION_MODES.map((m) => {
-            const selected = visualizationMode === m.mode;
-            return (
-              <button
-                key={m.mode}
-                type="button"
-                className={`viz-mode-btn ${selected ? 'selected' : ''}`}
-                onClick={() => onChangeVisualizationMode(m.mode)}
-              >
-                <span style={{ fontWeight: 600, fontSize: 12 }}>{m.label}</span>
-                <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                  Shared C++ state
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="form-hint" style={{ marginTop: 4 }}>
-          Switch freely between Stickman 2D, Particle 2D, and 3D Low-Poly without resetting the session.
-        </div>
-      </div>
-
       {validationError ? <div className="form-error">{validationError}</div> : null}
 
       <button type="submit" className="btn btn-primary" disabled={busy}>
-        {busy ? 'Creating Session…' : 'Create Simulation Session'}
+        {busy ? 'Creating…' : 'Create Session'}
       </button>
     </form>
   );

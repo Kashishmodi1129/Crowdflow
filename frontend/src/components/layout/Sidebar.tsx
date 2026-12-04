@@ -2,13 +2,9 @@ import React from 'react';
 import {
   Activity,
   BarChart3,
-  Flame,
   LayoutDashboard,
-  ListOrdered,
   Map as MapIcon,
-  Route,
   ShieldAlert,
-  UserCheck,
 } from 'lucide-react';
 import { useSimulation } from '../../state/SimulationContext';
 import type { AppRoute } from '../../types/api';
@@ -20,13 +16,10 @@ const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ size?: number }>;
 }> = [
   { route: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { route: 'venue-explorer', label: 'Venue Explorer', icon: MapIcon },
-  { route: 'simulation-studio', label: 'Simulation Studio', icon: Activity },
-  { route: 'heatmaps', label: 'Heatmaps', icon: Flame },
-  { route: 'routing', label: 'Routing & Pathways', icon: Route },
-  { route: 'queue-management', label: 'Queue Management', icon: ListOrdered },
-  { route: 'analytics', label: 'Analytics & Reports', icon: BarChart3 },
-  { route: 'emergency-control', label: 'Emergency Control', icon: ShieldAlert },
+  { route: 'venues', label: 'Venues', icon: MapIcon },
+  { route: 'simulation', label: 'Simulation', icon: Activity },
+  { route: 'analysis', label: 'Analysis', icon: BarChart3 },
+  { route: 'evacuation', label: 'Evacuation', icon: ShieldAlert },
 ];
 
 export const Sidebar: React.FC = () => {
@@ -45,15 +38,8 @@ export const Sidebar: React.FC = () => {
     <aside className="sidebar" aria-label="Primary Navigation">
       <div>
         <div className="sidebar-brand">
-          <div className="brand-row">
-            <div className="brand-mark">
-              <Activity size={16} />
-            </div>
-            <div>
-              <div className="brand-title">CROWDFLOW</div>
-              <div className="brand-subtitle">Operations &amp; Egress Console</div>
-            </div>
-          </div>
+          <div className="brand-title">CROWDFLOW</div>
+          <div className="brand-subtitle">Crowd Simulation Engine</div>
         </div>
 
         <nav className="sidebar-nav">
@@ -68,7 +54,7 @@ export const Sidebar: React.FC = () => {
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setRoute(item.route)}
               >
-                <Icon size={16} />
+                <Icon size={15} />
                 <span>{item.label}</span>
               </button>
             );
@@ -76,43 +62,29 @@ export const Sidebar: React.FC = () => {
         </nav>
       </div>
 
-      <div>
-        <div className="sidebar-context">
-          <div className="context-row">
-            <span className="context-label">Venue Context</span>
-            <div className="context-value">
-              <span className="mono">{selectedVenueType}</span>
-            </div>
-          </div>
-          <div className="context-row">
-            <span className="context-label">Backend API</span>
-            <div className="context-value">
-              <StatusBadge
-                label={backendOnline ? 'CONNECTED :8010' : 'OFFLINE'}
-                tone={backendOnline ? 'green' : 'red'}
-              />
-            </div>
-          </div>
-          <div className="context-row">
-            <span className="context-label">Simulation State</span>
-            <div className="context-value">
-              <StatusBadge
-                label={simStatus ?? 'NO SESSION'}
-                tone={toneForSimulationStatus(simStatus)}
-              />
-            </div>
+      <div className="sidebar-context">
+        <div className="context-row">
+          <span className="context-label">Venue</span>
+          <div className="context-value">
+            <span className="mono">{selectedVenueType}</span>
           </div>
         </div>
-
-        <div className="operator-footer">
-          <div className="operator-avatar">
-            <UserCheck size={15} />
+        <div className="context-row">
+          <span className="context-label">Backend</span>
+          <div className="context-value">
+            <StatusBadge
+              label={backendOnline ? 'ONLINE :8010' : 'OFFLINE'}
+              tone={backendOnline ? 'green' : 'red'}
+            />
           </div>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 600 }}>Operations Console</div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              Crowdflow Command v1.0
-            </div>
+        </div>
+        <div className="context-row">
+          <span className="context-label">Session</span>
+          <div className="context-value">
+            <StatusBadge
+              label={simStatus ?? 'IDLE'}
+              tone={toneForSimulationStatus(simStatus)}
+            />
           </div>
         </div>
       </div>

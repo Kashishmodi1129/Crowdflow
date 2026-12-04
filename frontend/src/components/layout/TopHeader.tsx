@@ -6,14 +6,11 @@ import type { AppRoute } from '../../types/api';
 import { StatusBadge, toneForSimulationStatus } from '../common/StatusBadge';
 
 const ROUTE_TITLES: Record<AppRoute, string> = {
-  overview: 'Operational Overview',
-  'venue-explorer': 'Interactive Venue Explorer',
-  'simulation-studio': 'Simulation Studio',
-  heatmaps: 'Density Heatmaps & Alerts',
-  routing: 'Adaptive Routing & Pathways',
-  'queue-management': 'Queue Management & Optimization',
-  analytics: 'Analytics & Reports',
-  'emergency-control': 'Emergency Evacuation Control',
+  overview: 'Overview',
+  venues: 'Venues',
+  simulation: 'Simulation',
+  analysis: 'Analysis',
+  evacuation: 'Evacuation',
 };
 
 export const TopHeader: React.FC = () => {
@@ -23,7 +20,6 @@ export const TopHeader: React.FC = () => {
     activeSnapshot,
     activeSession,
     refreshBackendState,
-    visualizationMode,
   } = useSimulation();
 
   const simId = activeSnapshot?.simulation_id ?? activeSession?.simulation_id;
@@ -44,9 +40,7 @@ export const TopHeader: React.FC = () => {
                 tone={toneForSimulationStatus(simStatus)}
               />
             </>
-          ) : (
-            <StatusBadge label={`Renderer: ${visualizationMode}`} tone="neutral" />
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -55,19 +49,19 @@ export const TopHeader: React.FC = () => {
           type="button"
           className="btn btn-sm"
           onClick={() => void refreshBackendState()}
-          title="Refresh backend health and venue templates"
+          title="Sync backend health and venue templates"
         >
-          <RefreshCw size={13} />
-          Sync Backend
+          <RefreshCw size={12} />
+          Sync
         </button>
-        {route !== 'simulation-studio' ? (
+        {route !== 'simulation' ? (
           <button
             type="button"
             className="btn btn-sm btn-primary"
-            onClick={() => setRoute('simulation-studio')}
+            onClick={() => setRoute('simulation')}
           >
-            <Play size={13} />
-            Simulation Studio
+            <Play size={12} />
+            Open Simulation
           </button>
         ) : null}
       </div>

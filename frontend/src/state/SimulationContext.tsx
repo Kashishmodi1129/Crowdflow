@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -62,6 +63,12 @@ export interface SimulationContextValue {
   setPlaybackSpeed: (speed: number) => void;
 
   createAndSelectSimulation: (payload: CreateSimulationPayload) => Promise<boolean>;
+  launchZoneTargetedSimulation: (
+    venueType: VenueTemplateName,
+    zoneId: number,
+    population: number,
+    arrivalRate: number,
+  ) => Promise<boolean>;
   startActiveSimulation: () => Promise<void>;
   pauseActiveSimulation: () => Promise<void>;
   resumeActiveSimulation: () => Promise<void>;
@@ -91,7 +98,7 @@ const DEFAULT_CONFIG: CreateSimulationPayload = {
   venue_template: 'COLLEGE_FEST',
   scenario: 'NORMAL_CROWD',
   total_population: 140,
-  arrival_rate: 20,
+  arrival_rate: 25,
   service_rate: 0,
   duration_seconds: 300,
   tick_interval_seconds: 1,
@@ -110,8 +117,9 @@ const SimulationContext = createContext<SimulationContextValue | null>(null);
 export const SimulationProvider: React.FC<{
   children: React.ReactNode;
   client?: CrowdflowApiClient;
-}> = ({ children, client = defaultClient }) => {
-  const [route, setRoute] = useState<AppRoute>('overview');
+  initialRoute?: AppRoute;
+}> = ({ children, client = defaultClient, initialRoute = 'simulation' }) => {
+  const [route, setRoute] = useState<AppRoute>(initialRoute);
   const [backendOnline, setBackendOnline] = useState<boolean>(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
@@ -124,7 +132,7 @@ export const SimulationProvider: React.FC<{
   const [venueDetailLoading, setVenueDetailLoading] = useState<boolean>(false);
 
   const [configDraft, setConfigDraft] = useState<CreateSimulationPayload>(DEFAULT_CONFIG);
-  const [visualizationMode, setVisualizationMode] = useState<VisualizationMode>('STICKMAN_2D');
+  const [visualizationMode, setVisualizationMode] = useState<VisualizationMode>('THREE_D');
 
   const [activeSession, setActiveSession] = useState<SimulationSessionSummary | null>(null);
   const [activeSnapshot, setActiveSnapshot] = useState<SimulationStateSnapshot | null>(null);
@@ -138,6 +146,10 @@ export const SimulationProvider: React.FC<{
 
   const stepInFlightRef = useRef<boolean>(false);
   const venueCacheRef = useRef<Partial<Record<VenueTemplateName, VenueDetailResponse>>>({});
+  const durationRef = useRef<number>(DEFAULT_CONFIG.duration_seconds);
+  durationRef.current = configDraft.duration_seconds;
+
+  const clearActionError = useCallback(() => setActionError(null), []);
 
   const appendLog = useCallback(
     (action: string, detail: string, level: ActivityLogEntry['level'] = 'info') => {
@@ -148,7 +160,7 @@ export const SimulationProvider: React.FC<{
         detail,
         level,
       };
-      setActivityLog((prev) => [entry, ...prev].slice(0, 25));
+      setActivityLog((prev) => [entry, ...prev].slice(0, 20));
     },
     [],
   );
@@ -246,7 +258,7 @@ export const SimulationProvider: React.FC<{
         arrival_rate: matchedSummary?.default_arrival_rate ?? prev.arrival_rate,
         duration_seconds: matchedSummary?.default_duration_seconds ?? prev.duration_seconds,
       }));
-      setRoute('simulation-studio');
+      setRoute('simulation');
     },
     [venues],
   );
@@ -261,7 +273,7 @@ export const SimulationProvider: React.FC<{
         blocked_pathway_from: fromId,
         blocked_pathway_to: toId,
       }));
-      setRoute('simulation-studio');
+      setRoute('simulation');
     },
     [],
   );
@@ -282,7 +294,7 @@ export const SimulationProvider: React.FC<{
           copy[existingIndex] = nextEntry;
           return copy;
         }
-        return [nextEntry, ...prev].slice(0, 10);
+        return [nextEntry, ...prev].slice(0, 8);
       });
     },
     [],
@@ -319,14 +331,22 @@ export const SimulationProvider: React.FC<{
           metrics: snap.metrics,
           zones: snap.zones,
         };
-        recordSnapshotResults(synthesized, durationSeconds ?? configDraft.duration_seconds);
+        setActiveResults(synthesized);
+        // Only rewrite run-history array on lifecycle milestones or every 10 ticks to eliminate per-step React array churn.
+        if (
+          snap.simulation_status === 'COMPLETED' ||
+          snap.simulation_status === 'PAUSED' ||
+          snap.elapsed_ticks % 10 === 0
+        ) {
+          recordSnapshotResults(synthesized, durationSeconds ?? durationRef.current);
+        }
       }
     },
-    [configDraft.duration_seconds, recordSnapshotResults],
+    [recordSnapshotResults],
   );
 
   const createAndSelectSimulation = useCallback(
-    async (payload: CreateSimulationPayload): Promise<boolean> => {
+    async (payload: CreateSimulationPayload, autoStart = false): Promise<boolean> => {
       setSimulationBusy(true);
       setActionError(null);
       setAutoStepping(false);
@@ -346,6 +366,12 @@ export const SimulationProvider: React.FC<{
           `Created ${summary.simulation_id} (${summary.venue_template} · ${summary.scenario})`,
           'success',
         );
+        if (autoStart) {
+          const startedSnap = await client.startSimulation(summary.simulation_id);
+          syncFromSnapshot(startedSnap, payload.duration_seconds);
+          setAutoStepping(true);
+          appendLog('Start', `Started ${startedSnap.simulation_id}`, 'info');
+        }
         return true;
       } catch (err) {
         handleError(err, 'Create Simulation');
@@ -354,7 +380,31 @@ export const SimulationProvider: React.FC<{
         setSimulationBusy(false);
       }
     },
-    [appendLog, client, handleError, loadVenueDetail],
+    [appendLog, client, handleError, loadVenueDetail, syncFromSnapshot],
+  );
+
+  const launchZoneTargetedSimulation = useCallback(
+    async (
+      venueType: VenueTemplateName,
+      zoneId: number,
+      population: number,
+      arrivalRate: number,
+    ): Promise<boolean> => {
+      const payload: CreateSimulationPayload = {
+        ...configDraft,
+        venue_template: venueType,
+        scenario: 'QUEUE_OVERLOAD',
+        selected_zone_id: zoneId,
+        total_population: population,
+        arrival_rate: arrivalRate,
+      };
+      const ok = await createAndSelectSimulation(payload, true);
+      if (ok) {
+        setRoute('simulation');
+      }
+      return ok;
+    },
+    [configDraft, createAndSelectSimulation],
   );
 
   const startActiveSimulation = useCallback(async () => {
@@ -364,6 +414,7 @@ export const SimulationProvider: React.FC<{
     try {
       const snap = await client.startSimulation(activeSession.simulation_id);
       syncFromSnapshot(snap);
+      setAutoStepping(true);
       appendLog('Start', `Started ${snap.simulation_id}`, 'info');
     } catch (err) {
       handleError(err, 'Start Simulation');
@@ -395,6 +446,7 @@ export const SimulationProvider: React.FC<{
     try {
       const snap = await client.resumeSimulation(activeSession.simulation_id);
       syncFromSnapshot(snap);
+      setAutoStepping(true);
       appendLog('Resume', `Resumed ${snap.simulation_id}`, 'info');
     } catch (err) {
       handleError(err, 'Resume Simulation');
@@ -459,14 +511,14 @@ export const SimulationProvider: React.FC<{
     setActionError(null);
     try {
       const results = await client.getSimulationResults(activeSession.simulation_id);
-      recordSnapshotResults(results, configDraft.duration_seconds);
+      recordSnapshotResults(results, durationRef.current);
       appendLog('Results', `Loaded results for ${results.simulation_id}`, 'success');
     } catch (err) {
       handleError(err, 'Fetch Results');
     } finally {
       setSimulationBusy(false);
     }
-  }, [activeSession, appendLog, client, configDraft.duration_seconds, handleError, recordSnapshotResults]);
+  }, [activeSession, appendLog, client, handleError, recordSnapshotResults]);
 
   const deleteActiveSimulation = useCallback(async () => {
     if (!activeSession) return;
@@ -567,6 +619,9 @@ export const SimulationProvider: React.FC<{
       try {
         const snap = await client.triggerEmergency(activeSession.simulation_id, payload);
         syncFromSnapshot(snap);
+        if (payload.begin_immediately) {
+          setAutoStepping(true);
+        }
         const rep = await client.getEvacuationReport(activeSession.simulation_id);
         setEvacuationReport(rep);
         appendLog(
@@ -590,6 +645,7 @@ export const SimulationProvider: React.FC<{
     try {
       const snap = await client.beginEvacuation(activeSession.simulation_id);
       syncFromSnapshot(snap);
+      setAutoStepping(true);
       const rep = await client.getEvacuationReport(activeSession.simulation_id);
       setEvacuationReport(rep);
       appendLog('Begin Evacuation', 'Multi-exit evacuation active', 'warning');
@@ -623,6 +679,7 @@ export const SimulationProvider: React.FC<{
     try {
       const snap = await client.resumeEmergency(activeSession.simulation_id);
       syncFromSnapshot(snap);
+      setAutoStepping(true);
       appendLog('Resume Evacuation', 'Resumed emergency simulation', 'info');
     } catch (err) {
       handleError(err, 'Resume Evacuation');
@@ -667,75 +724,174 @@ export const SimulationProvider: React.FC<{
   );
 
   const setPlaybackSpeed = useCallback((speed: number) => {
-    const safeSpeed = Math.max(0.5, Math.min(100, speed));
+    const safeSpeed = Math.max(0.5, Math.min(20, speed));
     setConfigDraft((prev) => ({ ...prev, simulation_speed: safeSpeed }));
     setActiveSession((prev) => (prev ? { ...prev, simulation_speed: safeSpeed } : null));
   }, []);
 
-  // Controlled playback interval when autoStepping is enabled.
+  // Sequential fixed-timestep simulation loop calibrated to avoid stop-and-go lurching.
   useEffect(() => {
     if (!autoStepping || !activeSession || activeSnapshot?.simulation_status !== 'RUNNING') {
       return;
     }
-    const speed = Math.max(1, Math.round(activeSession.simulation_speed));
-    const ticksPerInterval = Math.min(20, speed);
-    const timer = window.setInterval(() => {
-      void stepActiveSimulation(ticksPerInterval);
-    }, 550);
-    return () => window.clearInterval(timer);
-  }, [activeSession, activeSnapshot?.simulation_status, autoStepping, stepActiveSimulation]);
 
-  const value: SimulationContextValue = {
-    route,
-    setRoute,
-    backendOnline,
-    health,
-    connectionError,
-    actionError,
-    clearActionError: () => setActionError(null),
-    venues,
-    venuesLoading,
-    selectedVenueType,
-    venueDetail,
-    venueDetailLoading,
-    selectVenue,
-    refreshBackendState,
-    configDraft,
-    setConfigDraft,
-    configureSimulationFromZone,
-    configureBlockedPathway,
-    visualizationMode,
-    setVisualizationMode,
-    activeSession,
-    activeSnapshot,
-    activeResults,
-    simulationBusy,
+    let cancelled = false;
+    let timerId: number | null = null;
+    const speed = Math.max(0.5, activeSession.simulation_speed);
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const targetIntervalMs =
+        speed <= 0.5 ? 420 : speed <= 1 ? 230 : speed <= 2 ? 150 : 140;
+      const ticksPerStep = speed > 2 ? Math.min(20, Math.round(speed / 2)) : 1;
+
+      timerId = window.setTimeout(async () => {
+        if (cancelled) return;
+        const started = performance.now();
+        await stepActiveSimulation(ticksPerStep);
+        if (cancelled) return;
+        const elapsed = performance.now() - started;
+        const waitMore = Math.max(16, targetIntervalMs - elapsed);
+        if (!cancelled) {
+          timerId = window.setTimeout(scheduleNext, waitMore);
+        }
+      }, 0);
+    };
+
+    const initialDelay = speed <= 0.5 ? 420 : speed <= 1 ? 230 : 150;
+    timerId = window.setTimeout(() => {
+      if (!cancelled) {
+        void (async () => {
+          const started = performance.now();
+          const ticksPerStep = speed > 2 ? Math.min(20, Math.round(speed / 2)) : 1;
+          await stepActiveSimulation(ticksPerStep);
+          if (cancelled) return;
+          const waitMore = Math.max(16, initialDelay - (performance.now() - started));
+          if (!cancelled) {
+            timerId = window.setTimeout(scheduleNext, waitMore);
+          }
+        })();
+      }
+    }, initialDelay);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
+    // Depend only on session id, running status, and speed—NOT on every tick snapshot!
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
     autoStepping,
-    setAutoStepping,
-    setPlaybackSpeed,
-    createAndSelectSimulation,
-    startActiveSimulation,
-    pauseActiveSimulation,
-    resumeActiveSimulation,
+    activeSession?.simulation_id,
+    activeSession?.simulation_speed,
+    activeSnapshot?.simulation_status,
     stepActiveSimulation,
-    resetActiveSimulation,
-    refreshActiveState,
-    fetchActiveResults,
-    deleteActiveSimulation,
-    evacuationReport,
-    blockPathway,
-    recalculateRouting,
-    applyQueueRecommendation,
-    triggerEmergency,
-    beginEvacuation,
-    pauseEmergency,
-    resumeEmergency,
-    resetEmergency,
-    fetchEvacuationReport,
-    configureThresholds,
-    activityLog,
-    recordedRuns,
-  };
+  ]);
+
+  const value = useMemo<SimulationContextValue>(
+    () => ({
+      route,
+      setRoute,
+      backendOnline,
+      health,
+      connectionError,
+      actionError,
+      clearActionError,
+      venues,
+      venuesLoading,
+      selectedVenueType,
+      venueDetail,
+      venueDetailLoading,
+      selectVenue,
+      refreshBackendState,
+      configDraft,
+      setConfigDraft,
+      configureSimulationFromZone,
+      configureBlockedPathway,
+      visualizationMode,
+      setVisualizationMode,
+      activeSession,
+      activeSnapshot,
+      activeResults,
+      simulationBusy,
+      autoStepping,
+      setAutoStepping,
+      setPlaybackSpeed,
+      createAndSelectSimulation: (p) => createAndSelectSimulation(p, false),
+      launchZoneTargetedSimulation,
+      startActiveSimulation,
+      pauseActiveSimulation,
+      resumeActiveSimulation,
+      stepActiveSimulation,
+      resetActiveSimulation,
+      refreshActiveState,
+      fetchActiveResults,
+      deleteActiveSimulation,
+      evacuationReport,
+      blockPathway,
+      recalculateRouting,
+      applyQueueRecommendation,
+      triggerEmergency,
+      beginEvacuation,
+      pauseEmergency,
+      resumeEmergency,
+      resetEmergency,
+      fetchEvacuationReport,
+      configureThresholds,
+      activityLog,
+      recordedRuns,
+    }),
+    [
+      route,
+      backendOnline,
+      health,
+      connectionError,
+      actionError,
+      clearActionError,
+      venues,
+      venuesLoading,
+      selectedVenueType,
+      venueDetail,
+      venueDetailLoading,
+      selectVenue,
+      refreshBackendState,
+      configDraft,
+      configureSimulationFromZone,
+      configureBlockedPathway,
+      visualizationMode,
+      activeSession,
+      activeSnapshot,
+      activeResults,
+      simulationBusy,
+      autoStepping,
+      setPlaybackSpeed,
+      createAndSelectSimulation,
+      launchZoneTargetedSimulation,
+      startActiveSimulation,
+      pauseActiveSimulation,
+      resumeActiveSimulation,
+      stepActiveSimulation,
+      resetActiveSimulation,
+      refreshActiveState,
+      fetchActiveResults,
+      deleteActiveSimulation,
+      evacuationReport,
+      blockPathway,
+      recalculateRouting,
+      applyQueueRecommendation,
+      triggerEmergency,
+      beginEvacuation,
+      pauseEmergency,
+      resumeEmergency,
+      resetEmergency,
+      fetchEvacuationReport,
+      configureThresholds,
+      activityLog,
+      recordedRuns,
+    ],
+  );
 
   return <SimulationContext.Provider value={value}>{children}</SimulationContext.Provider>;
 };

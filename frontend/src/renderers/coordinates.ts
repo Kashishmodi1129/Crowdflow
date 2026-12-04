@@ -11,7 +11,7 @@ export class ViewportCamera2D {
   offsetX = 0;
   offsetY = 0;
 
-  fitToBounds(bounds: WorldBounds, viewportWidth: number, viewportHeight: number, paddingPx = 36): void {
+  fitToBounds(bounds: WorldBounds, viewportWidth: number, viewportHeight: number, paddingPx = 40): void {
     const safeW = Math.max(100, viewportWidth - paddingPx * 2);
     const safeH = Math.max(100, viewportHeight - paddingPx * 2);
     const scaleX = safeW / Math.max(10, bounds.width);
@@ -39,6 +39,13 @@ export class ViewportCamera2D {
     return {
       sx: wx * this.scale + this.offsetX,
       sy: wy * this.scale + this.offsetY,
+    };
+  }
+
+  screenToWorld(sx: number, sy: number): { wx: number; wy: number } {
+    return {
+      wx: (sx - this.offsetX) / this.scale,
+      wy: (sy - this.offsetY) / this.scale,
     };
   }
 }

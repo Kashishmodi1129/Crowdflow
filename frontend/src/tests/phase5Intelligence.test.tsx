@@ -1,11 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { AnalyticsReportsPage } from '../pages/AnalyticsReportsPage';
-import { EmergencyControlPage } from '../pages/EmergencyControlPage';
-import { HeatmapsPage } from '../pages/HeatmapsPage';
-import { QueueManagementPage } from '../pages/QueueManagementPage';
-import { RoutingPage } from '../pages/RoutingPage';
-import { SimulationStudioPage } from '../pages/SimulationStudioPage';
+import { AnalysisPage } from '../pages/AnalysisPage';
+import { EvacuationPage } from '../pages/EvacuationPage';
+import { SimulationPage } from '../pages/SimulationPage';
 import { SimulationProvider } from '../state/SimulationContext';
 import type { CrowdflowApiClient } from '../services/apiClient';
 import type { EvacuationReport, SimulationStateSnapshot } from '../types/api';
@@ -435,71 +432,51 @@ function createMockClient(snapshot: SimulationStateSnapshot) {
       random_seed: 42,
       snapshot,
     }),
+    startSimulation: vi.fn().mockResolvedValue(snapshot),
     blockPathway: vi.fn().mockResolvedValue(snapshot),
     recalculateRouting: vi.fn().mockResolvedValue(snapshot),
     applyQueueRecommendation: vi.fn().mockResolvedValue(snapshot),
     triggerEmergency: vi.fn().mockResolvedValue(snapshot),
     getEvacuationReport: vi.fn().mockResolvedValue(makeReport()),
     configureThresholds: vi.fn().mockResolvedValue(snapshot),
-    getSimulationResults: vi.fn().mockResolvedValue({
-      schema_version: '2.0.0',
-      simulation_id: snapshot.simulation_id,
-      simulation_status: 'RUNNING',
-      venue_template: 'COLLEGE_FEST',
-      scenario: 'QUEUE_OVERLOAD',
-      random_seed: 42,
-      simulation_time: 42,
-      elapsed_ticks: 42,
-      completed: false,
-      metrics: snapshot.metrics,
-      zones: snapshot.zones,
-      intelligence: snapshot.intelligence,
-    }),
   } as unknown as CrowdflowApiClient;
 }
 
-describe('Phase 5 frontend intelligence dashboards', () => {
+describe('Consolidated 5-section intelligence and evacuation UI', () => {
   it('shows honest empty states before any simulation session is created', async () => {
     const client = createMockClient(makeRichSnapshot());
     render(
       <SimulationProvider client={client}>
-        <HeatmapsPage />
-        <RoutingPage />
-        <EmergencyControlPage />
-        <AnalyticsReportsPage />
+        <AnalysisPage />
+        <EvacuationPage />
       </SimulationProvider>,
     );
 
     expect(await screen.findByText(/No active simulation data/i)).toBeInTheDocument();
-    expect(screen.getByText(/No active simulation session/i)).toBeInTheDocument();
-    expect(screen.getByText(/No emergency session active/i)).toBeInTheDocument();
-    expect(screen.getByText(/No simulation results available yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/Report pending/i)).toBeInTheDocument();
   });
 
-  it('renders heatmap alerts, routing explanations, queue confirmation, emergency stranded warnings, and analytics', async () => {
+  it('renders heatmap alerts, adaptive routing, queue confirmation, and emergency evacuation workflow', async () => {
     const snap = makeRichSnapshot();
     const client = createMockClient(snap);
 
     render(
       <SimulationProvider client={client}>
-        <SimulationStudioPage />
-        <HeatmapsPage />
-        <RoutingPage />
-        <QueueManagementPage />
-        <EmergencyControlPage />
-        <AnalyticsReportsPage />
+        <SimulationPage />
+        <AnalysisPage />
+        <EvacuationPage />
       </SimulationProvider>,
     );
 
-    const createBtn = await screen.findByRole('button', { name: /Create Simulation Session/i });
-    fireEvent.click(createBtn);
+    fireEvent.click(await screen.findByRole('button', { name: /^Settings$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Create Session$/i }));
 
     // Heatmap & congestion assertions
     expect(await screen.findByText(/HIGH_DENSITY/i)).toBeInTheDocument();
     expect(screen.getByText(/Food Stall A occupancy exceeded 75%/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Unavailable/i).length).toBeGreaterThan(0);
 
-    // Routing page actions & explanations
+    // Routing actions & explanations
     expect(screen.getByText(/RD-1/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Recalculate Routes/i }));
     await waitFor(() => expect(client.recalculateRouting).toHaveBeenCalled());
@@ -516,16 +493,15 @@ describe('Phase 5 frontend intelligence dashboards', () => {
       expect(client.applyQueueRecommendation).toHaveBeenCalledWith('sim-p5-test', 'QR-REDIR-3-4'),
     );
 
-    // Emergency confirmation gate + report + stranded notice
-    expect(screen.getByText(/CRITICAL: Stranded \/ Unreachable Agents Detected/i)).toBeInTheDocument();
+    // Emergency confirmation gate + stranded notice + report
+    expect(screen.getByText(/Stranded Agents Detected/i)).toBeInTheDocument();
     const triggerBtn = screen.getByRole('button', { name: /Trigger Emergency/i });
     expect(triggerBtn).toBeDisabled();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Confirm: Arm Emergency Trigger/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Confirm emergency trigger/i }));
     expect(triggerBtn).not.toBeDisabled();
     fireEvent.click(triggerBtn);
     await waitFor(() => expect(client.triggerEmergency).toHaveBeenCalled());
     const exitMatches = await screen.findAllByText(/Emergency Exit West/i);
     expect(exitMatches.length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Unavailable/i).length).toBeGreaterThan(0);
   });
 });

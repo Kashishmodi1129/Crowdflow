@@ -7,7 +7,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { VenueFloorPlanSvg } from '../components/venue/VenueFloorPlanSvg';
 import { ZoneDetailDrawer } from '../components/venue/ZoneDetailDrawer';
 
-export const VenueExplorerPage: React.FC = () => {
+export const VenuesPage: React.FC = () => {
   const {
     venues,
     venuesLoading,
@@ -17,6 +17,7 @@ export const VenueExplorerPage: React.FC = () => {
     selectVenue,
     activeSnapshot,
     configureSimulationFromZone,
+    launchZoneTargetedSimulation,
     configureBlockedPathway,
     blockPathway,
   } = useSimulation();
@@ -32,24 +33,18 @@ export const VenueExplorerPage: React.FC = () => {
     activeSnapshot && activeSnapshot.venue_template === selectedVenueType ? activeSnapshot : null;
 
   const displayZones = useMemo(() => {
-    if (matchingLiveSnapshot) {
-      return matchingLiveSnapshot.zones;
-    }
+    if (matchingLiveSnapshot) return matchingLiveSnapshot.zones;
     return venueDetail?.zones ?? [];
   }, [matchingLiveSnapshot, venueDetail]);
 
   const displayPathways = useMemo(() => {
-    if (matchingLiveSnapshot) {
-      return matchingLiveSnapshot.pathways;
-    }
+    if (matchingLiveSnapshot) return matchingLiveSnapshot.pathways;
     return venueDetail?.pathways ?? [];
   }, [matchingLiveSnapshot, venueDetail]);
 
   const zoneNameLookup = useMemo(() => {
     const m = new Map<number, string>();
-    for (const z of displayZones) {
-      m.set(z.id, z.name);
-    }
+    for (const z of displayZones) m.set(z.id, z.name);
     return m;
   }, [displayZones]);
 
@@ -82,30 +77,25 @@ export const VenueExplorerPage: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <Panel
-        title="Venue Template Selector"
-        subtitle="Select one of six backend-validated spatial topologies"
+        title="Venue Templates"
+        subtitle={venueDetail?.summary.description ?? 'Select one of six validated venue layouts'}
         actions={
           matchingLiveSnapshot ? (
-            <StatusBadge
-              label={`LIVE OVERLAY: ${matchingLiveSnapshot.simulation_id}`}
-              tone="green"
-            />
-          ) : (
-            <StatusBadge label="TOPOLOGY PREVIEW" tone="neutral" />
-          )
+            <StatusBadge label={`LIVE: ${matchingLiveSnapshot.simulation_id}`} tone="green" />
+          ) : undefined
         }
       >
         {venuesLoading && venues.length === 0 ? (
-          <LoadingState message="Fetching venue templates from backend..." />
+          <LoadingState message="Loading venue templates…" />
         ) : venues.length === 0 ? (
           <EmptyState
             title="No venue templates loaded"
-            description="Ensure the FastAPI backend is running on port 8010 to load venue templates."
+            description="Start the FastAPI backend on port 8010 to load venue templates."
           />
         ) : (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {venues.map((v) => {
               const active = v.id === selectedVenueType;
               return (
@@ -116,7 +106,7 @@ export const VenueExplorerPage: React.FC = () => {
                   onClick={() => handleVenueSwitch(v.id)}
                 >
                   <span>{v.name}</span>
-                  <span className="mono" style={{ fontSize: 11, opacity: 0.85 }}>
+                  <span className="mono" style={{ fontSize: 11, opacity: 0.8 }}>
                     ({v.zone_count}z)
                   </span>
                 </button>
@@ -124,28 +114,23 @@ export const VenueExplorerPage: React.FC = () => {
             })}
           </div>
         )}
-        {venueDetail ? (
-          <div style={{ marginTop: 10, fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            {venueDetail.summary.description}
-          </div>
-        ) : null}
       </Panel>
 
       <div className="grid-explorer">
         <Panel
-          title="Interactive Floor Plan"
+          title="Venue Layout"
           subtitle={
             venueDetail
-              ? `${venueDetail.summary.name} · ${displayZones.length} zones · ${displayPathways.length} directed pathways`
-              : 'Loading floor plan...'
+              ? `${venueDetail.summary.name} · ${displayZones.length} zones · ${displayPathways.length} pathways`
+              : 'Loading floor plan…'
           }
         >
           {venueDetailLoading && displayZones.length === 0 ? (
-            <LoadingState message="Loading venue topology..." />
+            <LoadingState message="Loading venue topology…" />
           ) : displayZones.length === 0 ? (
             <EmptyState
-              title="Floor plan unavailable"
-              description="Venue topology could not be loaded from the backend."
+              title="Layout unavailable"
+              description="Venue topology could not be loaded."
             />
           ) : (
             <VenueFloorPlanSvg
@@ -154,12 +139,12 @@ export const VenueExplorerPage: React.FC = () => {
               selectedZoneId={selectedZoneId}
               selectedPathwayKey={selectedPathway?.key ?? null}
               onSelectZone={(id) => {
-                setSelectedPathway(null);
                 setSelectedZoneId(id);
+                setSelectedPathway(null);
               }}
               onSelectPathway={(corridor) => {
-                setSelectedZoneId(null);
                 setSelectedPathway(corridor);
+                setSelectedZoneId(null);
               }}
             />
           )}
@@ -176,19 +161,18 @@ export const VenueExplorerPage: React.FC = () => {
           zoneNameLookup={zoneNameLookup}
           hasLiveSession={Boolean(matchingLiveSnapshot)}
           onSelectZone={(id) => {
-            setSelectedPathway(null);
             setSelectedZoneId(id);
+            setSelectedPathway(null);
           }}
           onConfigureZone={configureSimulationFromZone}
+          onLaunchTargetZone={(vt, zid, pop, arr) => void launchZoneTargetedSimulation(vt, zid, pop, arr)}
           onBlockPathway={configureBlockedPathway}
-          onToggleLivePathwayBlock={(fromId, toId, blocked) =>
-            void blockPathway({
-              from_zone: fromId,
-              to_zone: toId,
-              blocked,
-              bidirectional: true,
-              source: 'VENUE_EXPLORER',
-            })
+          onToggleLivePathwayBlock={
+            matchingLiveSnapshot
+              ? (fromId, toId, blocked) => {
+                  void blockPathway({ from_zone: fromId, to_zone: toId, blocked });
+                }
+              : undefined
           }
         />
       </div>
