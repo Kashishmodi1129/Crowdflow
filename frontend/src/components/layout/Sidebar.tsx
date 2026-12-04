@@ -111,7 +111,7 @@ export const Sidebar: React.FC = () => {
           <div>
             <div style={{ fontSize: 12, fontWeight: 600 }}>Operations Console</div>
             <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              Phase 3 · Local Operator
+              Crowdflow Command v1.0
             </div>
           </div>
         </div>

@@ -1,4 +1,4 @@
-# Crowdflow Simulation Model (Phase 2)
+# Crowdflow Simulation & Intelligence Model (Phases 2–6)
 
 ## 1. Design Philosophy
 
@@ -77,7 +77,7 @@ Every `advanceOneTick()` executes in deterministic order:
 
 ---
 
-## 6. Six Reusable Venue Templates
+## 8. Six Reusable Venue Templates
 
 1. `STADIUM` — Stadium and Sports Arena (14 zones)
 2. `COLLEGE_FEST` — College Festival and Campus Event (12 zones)
@@ -90,7 +90,7 @@ Every template is validated via `validateVenueTopology()` using Phase 1 `dsa::bf
 
 ---
 
-## 7. Scenarios
+## 9. Scenarios
 
 - `NORMAL_CROWD`
 - `PEAK_HOUR_RUSH`

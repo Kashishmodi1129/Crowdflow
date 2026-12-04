@@ -189,6 +189,7 @@ private:
 
     EmergencyStateSnapshot emergency_state_{};
     ScenarioType pre_emergency_scenario_ = ScenarioType::NORMAL_CROWD;
+    double pre_emergency_arrival_rate_ = 18.0;
 };
 
 } // namespace crowdflow::sim

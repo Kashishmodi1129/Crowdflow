@@ -51,8 +51,8 @@ Crowdflow is developed incrementally across six phases. Each phase builds on ver
 
 ---
 
-## Phase 6 — Testing, Research, and Submission (**Planned**)
+## Phase 6 — Testing, Research, and Submission (**Implemented**)
 
-- Conduct stress testing, large-population benchmarks, and evacuation latency evaluations in `research/`.
-- Complete end-to-end integration verification across C++ engine, FastAPI backend, and React/Three.js/Canvas frontend.
-- Finalize academic/engineering documentation and release artifacts.
+- Executed end-to-end validation Scenarios `Tests A–E`, all 6 multi-venue evacuation drills (`Test F` — `0` stranded agents across every template), and headless Chromium E2E verification (`0` console errors, `0` uncaught exceptions).
+- Benchmarked native C++20 engine latency & RSS memory (`100–3,000` agents), FastAPI `:8010` HTTP endpoints (`100–3,000` agents), and Chrome SwiftShader WebGL/Canvas rendering (`100–1,000` agents) in [`research/benchmark_results.json`](../research/benchmark_results.json) and [`research/benchmark-report.md`](../research/benchmark-report.md).
+- Authored the 20-section capstone [`research/research-paper.md`](../research/research-paper.md), [`docs/installation-guide.md`](installation-guide.md), [`docs/testing-guide.md`](testing-guide.md), [`docs/demo-walkthrough.md`](demo-walkthrough.md), [`docs/viva-preparation.md`](viva-preparation.md), and [`docs/project-summary.md`](project-summary.md).

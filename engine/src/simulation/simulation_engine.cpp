@@ -111,6 +111,7 @@ bool SimulationEngine::initializeFromConfig(const SimulationConfig& config,
     wait_sample_count_ = 0;
     max_zone_occupancy_ratio_seen_ = 0.0;
     pre_emergency_scenario_ = config_.scenario;
+    pre_emergency_arrival_rate_ = config_.arrival_rate;
     resetIntelligenceState();
 
     applyScenarioSetup();

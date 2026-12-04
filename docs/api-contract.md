@@ -1,4 +1,4 @@
-# Crowdflow API & Protocol Contract (Phase 2)
+# Crowdflow API & Protocol Contract (Phases 2–6)
 
 ## 1. JSON Lines Native Engine Protocol (`crowdflow_sim_server`)
 

@@ -1,0 +1,326 @@
+{
+  "environment": {
+    "os": "macOS-10.16-x86_64-i386-64bit",
+    "macos_product": "12.7.6",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Core(TM) i5-5350U CPU @ 1.80GHz",
+    "logical_cores": 4,
+    "memory_gb": 8.0,
+    "python_version": "3.11.7",
+    "cxx_compiler": "Apple clang version 14.0.0 (clang-1400.0.29.202)"
+  },
+  "tests_a_to_e": {
+    "test_a_college_fest": {
+      "status": "PASSED",
+      "active_agents": 6,
+      "critical_alerts": 0,
+      "peak_occupancy_pct": 0.0
+    },
+    "test_b_queue_overload": {
+      "status": "PASSED",
+      "recommendations_count": 6,
+      "applied_recommendation": "QR-REDIR-2-3"
+    },
+    "test_c_blocked_pathway": {
+      "status": "PASSED",
+      "affected_agents": 18,
+      "rerouted_agents": 18,
+      "blocked_path_violations": 0
+    },
+    "test_d_crowd_surge": {
+      "status": "PASSED",
+      "hotspot_zone": "Medical Booth",
+      "peak_occupancy_pct": 45.71,
+      "routing_decisions": 3
+    },
+    "test_e_emergency_evacuation": {
+      "status": "PASSED",
+      "evacuated_agents": 69,
+      "blocked_exit_assigned": 0,
+      "avg_evac_time_s": 32.26,
+      "stranded_agents": 0
+    }
+  },
+  "test_f_multi_venue": [
+    {
+      "venue_template": "STADIUM",
+      "name": "Stadium and Sports Arena",
+      "zones": 14,
+      "pathways": 44,
+      "entrances": 3,
+      "exits": 2,
+      "valid": true,
+      "evacuated_after_emergency": 31,
+      "stranded_agents": 0
+    },
+    {
+      "venue_template": "COLLEGE_FEST",
+      "name": "College Festival and Campus Event",
+      "zones": 12,
+      "pathways": 38,
+      "entrances": 1,
+      "exits": 2,
+      "valid": true,
+      "evacuated_after_emergency": 71,
+      "stranded_agents": 0
+    },
+    {
+      "venue_template": "CONCERT",
+      "name": "Music Concert and Live Performance",
+      "zones": 12,
+      "pathways": 36,
+      "entrances": 2,
+      "exits": 2,
+      "valid": true,
+      "evacuated_after_emergency": 23,
+      "stranded_agents": 0
+    },
+    {
+      "venue_template": "RELIGIOUS_GATHERING",
+      "name": "Religious Gathering and Procession",
+      "zones": 10,
+      "pathways": 30,
+      "entrances": 2,
+      "exits": 3,
+      "valid": true,
+      "evacuated_after_emergency": 76,
+      "stranded_agents": 0
+    },
+    {
+      "venue_template": "EXHIBITION_CONVENTION",
+      "name": "Exhibition and Convention Centre",
+      "zones": 12,
+      "pathways": 36,
+      "entrances": 1,
+      "exits": 2,
+      "valid": true,
+      "evacuated_after_emergency": 29,
+      "stranded_agents": 0
+    },
+    {
+      "venue_template": "LARGE_PUBLIC_EVENT",
+      "name": "Large Public Event and Temporary Venue",
+      "zones": 11,
+      "pathways": 34,
+      "entrances": 2,
+      "exits": 2,
+      "valid": true,
+      "evacuated_after_emergency": 62,
+      "stranded_agents": 0
+    }
+  ],
+  "native_cpp_benchmarks": [
+    {
+      "target_population": 100,
+      "active_agents": 100,
+      "create_ms": 11.02,
+      "step_mean_ms": 18.49,
+      "step_p95_ms": 19.53,
+      "intelligence_mean_ms": 7.63,
+      "recalc_mean_ms": 18.51,
+      "emergency_trigger_ms": 20.47,
+      "evacuation_report_ms": 0.9,
+      "snapshot_bytes": 59060,
+      "rss_mb": 2.65
+    },
+    {
+      "target_population": 500,
+      "active_agents": 500,
+      "create_ms": 10.02,
+      "step_mean_ms": 48.27,
+      "step_p95_ms": 50.14,
+      "intelligence_mean_ms": 9.69,
+      "recalc_mean_ms": 48.97,
+      "emergency_trigger_ms": 63.4,
+      "evacuation_report_ms": 1.46,
+      "snapshot_bytes": 151854,
+      "rss_mb": 3.4
+    },
+    {
+      "target_population": 1000,
+      "active_agents": 1000,
+      "create_ms": 9.96,
+      "step_mean_ms": 83.73,
+      "step_p95_ms": 87.92,
+      "intelligence_mean_ms": 10.9,
+      "recalc_mean_ms": 82.28,
+      "emergency_trigger_ms": 101.94,
+      "evacuation_report_ms": 2.51,
+      "snapshot_bytes": 270783,
+      "rss_mb": 4.43
+    },
+    {
+      "target_population": 2000,
+      "active_agents": 2000,
+      "create_ms": 10.12,
+      "step_mean_ms": 190.28,
+      "step_p95_ms": 460.18,
+      "intelligence_mean_ms": 15.44,
+      "recalc_mean_ms": 222.15,
+      "emergency_trigger_ms": 329.87,
+      "evacuation_report_ms": 2.91,
+      "snapshot_bytes": 511173,
+      "rss_mb": 6.55
+    },
+    {
+      "target_population": 3000,
+      "active_agents": 3000,
+      "create_ms": 8.58,
+      "step_mean_ms": 249.85,
+      "step_p95_ms": 310.63,
+      "intelligence_mean_ms": 14.58,
+      "recalc_mean_ms": 251.19,
+      "emergency_trigger_ms": 338.72,
+      "evacuation_report_ms": 3.81,
+      "snapshot_bytes": 734320,
+      "rss_mb": 8.41
+    }
+  ],
+  "fastapi_http_benchmarks": [
+    {
+      "target_population": 100,
+      "active_agents": 100,
+      "create_ms": 22.53,
+      "api_step_mean_ms": 24.38,
+      "api_step_p95_ms": 26.76,
+      "api_snapshot_bytes": 58843,
+      "api_heatmap_ms": 23.05,
+      "api_heatmap_bytes": 25877,
+      "api_congestion_ms": 10.28,
+      "api_queues_ms": 21.06,
+      "api_recalc_ms": 21.52,
+      "api_emergency_trigger_ms": 25.91,
+      "api_report_ms": 3.63,
+      "api_report_bytes": 2585
+    },
+    {
+      "target_population": 500,
+      "active_agents": 500,
+      "create_ms": 21.4,
+      "api_step_mean_ms": 90.86,
+      "api_step_p95_ms": 200.93,
+      "api_snapshot_bytes": 151975,
+      "api_heatmap_ms": 54.64,
+      "api_heatmap_bytes": 28101,
+      "api_congestion_ms": 12.11,
+      "api_queues_ms": 56.98,
+      "api_recalc_ms": 54.27,
+      "api_emergency_trigger_ms": 110.63,
+      "api_report_ms": 3.07,
+      "api_report_bytes": 2616
+    },
+    {
+      "target_population": 1000,
+      "active_agents": 1000,
+      "create_ms": 14.94,
+      "api_step_mean_ms": 118.71,
+      "api_step_p95_ms": 170.05,
+      "api_snapshot_bytes": 271747,
+      "api_heatmap_ms": 88.32,
+      "api_heatmap_bytes": 35391,
+      "api_congestion_ms": 13.92,
+      "api_queues_ms": 96.52,
+      "api_recalc_ms": 96.3,
+      "api_emergency_trigger_ms": 115.75,
+      "api_report_ms": 7.15,
+      "api_report_bytes": 3205
+    },
+    {
+      "target_population": 2000,
+      "active_agents": 2000,
+      "create_ms": 15.13,
+      "api_step_mean_ms": 183.18,
+      "api_step_p95_ms": 207.88,
+      "api_snapshot_bytes": 509485,
+      "api_heatmap_ms": 165.45,
+      "api_heatmap_bytes": 36294,
+      "api_congestion_ms": 37.87,
+      "api_queues_ms": 180.54,
+      "api_recalc_ms": 181.39,
+      "api_emergency_trigger_ms": 224.08,
+      "api_report_ms": 4.9,
+      "api_report_bytes": 5542
+    },
+    {
+      "target_population": 3000,
+      "active_agents": 3000,
+      "create_ms": 15.2,
+      "api_step_mean_ms": 350.86,
+      "api_step_p95_ms": 613.8,
+      "api_snapshot_bytes": 730836,
+      "api_heatmap_ms": 248.29,
+      "api_heatmap_bytes": 36405,
+      "api_congestion_ms": 23.07,
+      "api_queues_ms": 254.24,
+      "api_recalc_ms": 268.62,
+      "api_emergency_trigger_ms": 328.14,
+      "api_report_ms": 5.13,
+      "api_report_bytes": 7283
+    }
+  ],
+  "chrome_render_benchmarks": {
+    "note": "Measured via headless Chrome SwiftShader WebGL / Canvas rAF deltas in Crowdflow Simulation Studio",
+    "results": [
+      {
+        "target_population": 100,
+        "renderers": {
+          "stickman_2d": {
+            "frame_mean_ms": 117.35,
+            "frame_p95_ms": 100.0,
+            "approx_fps": 8.5
+          },
+          "particle_2d": {
+            "frame_mean_ms": 68.05,
+            "frame_p95_ms": 100.0,
+            "approx_fps": 14.7
+          },
+          "three_d": {
+            "frame_mean_ms": 130.55,
+            "frame_p95_ms": 166.6,
+            "approx_fps": 7.7
+          }
+        }
+      },
+      {
+        "target_population": 500,
+        "renderers": {
+          "stickman_2d": {
+            "frame_mean_ms": 262.49,
+            "frame_p95_ms": 316.6,
+            "approx_fps": 3.8
+          },
+          "particle_2d": {
+            "frame_mean_ms": 143.74,
+            "frame_p95_ms": 233.4,
+            "approx_fps": 7.0
+          },
+          "three_d": {
+            "frame_mean_ms": 234.02,
+            "frame_p95_ms": 283.3,
+            "approx_fps": 4.3
+          }
+        }
+      },
+      {
+        "target_population": 1000,
+        "renderers": {
+          "stickman_2d": {
+            "frame_mean_ms": 488.88,
+            "frame_p95_ms": 550.0,
+            "approx_fps": 2.0
+          },
+          "particle_2d": {
+            "frame_mean_ms": 271.52,
+            "frame_p95_ms": 483.4,
+            "approx_fps": 3.7
+          },
+          "three_d": {
+            "frame_mean_ms": 383.32,
+            "frame_p95_ms": 466.7,
+            "approx_fps": 2.6
+          }
+        }
+      }
+    ]
+  }
+}

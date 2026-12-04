@@ -1,11 +1,11 @@
 # Crowdflow System Architecture
 
-## 1. End-to-End Pipeline (Target Architecture)
+## 1. End-to-End Pipeline (Implemented System Architecture)
 
 Crowdflow separates high-performance graph/simulation logic from API transport and visual rendering:
 
 ```text
-React + TypeScript + Vite UI (Port 5173 — Phases 3, 4 & 5 Implemented)
+React + TypeScript + Vite UI (Port 5173 — Phases 3, 4, 5 & 6 Implemented)
   ├── Operational Controls, Venue Explorer, Routing, Heatmaps, Queues, Analytics & Emergency Control
   ├── Shared Simulation State Store (SimulationContext)
   └── Phase 4/5 Visualization Pipeline (CrowdViewport -> Normalizer + AgentInterpolator)

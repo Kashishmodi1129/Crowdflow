@@ -618,6 +618,14 @@ void SimulationEngine::updateCongestionDetection(double /*dt_seconds*/) {
                     std::to_string(static_cast<int>(occ_ratio * 100.0)) + "%).",
                 "Engage adaptive routing to divert arrivals onto lower-load corridors.",
                 score);
+        } else if (z.occupancy_growth_rate_per_min >= 18.0 && occ_ratio >= 0.25) {
+            evaluateZoneAlert(
+                zkey, z, true, "WARNING", "RAPID_OCCUPANCY_GROWTH",
+                z.name + " occupancy is rising at +" +
+                    std::to_string(static_cast<int>(z.occupancy_growth_rate_per_min)) +
+                    " agents/min.",
+                "Monitor upstream inflows and pre-activate congestion-aware routing.",
+                score);
         } else if (z.inflow_rate_per_min > std::max(8.0, z.outflow_rate_per_min * 1.5) &&
                    occ_ratio >= thresholds_.elevated_ratio) {
             evaluateZoneAlert(
@@ -633,6 +641,14 @@ void SimulationEngine::updateCongestionDetection(double /*dt_seconds*/) {
                 zkey, z, true, "WARNING", "STATIONARY_ACCUMULATION",
                 std::to_string(waiting_cnt) + " waiting visitors stalled inside " + z.name + ".",
                 "Inspect blocked adjacent corridors or service throughput.",
+                score);
+        } else if (active_cnt >= 6 && avg_speed > 0.05 &&
+                   avg_speed < thresholds_.slow_speed_ratio * 1.25) {
+            evaluateZoneAlert(
+                zkey, z, true, "WARNING", "SLOW_MOVING_CROWD",
+                "Crowd speed around " + z.name + " dropped below threshold (" +
+                    std::to_string(avg_speed).substr(0, 4) + " m/s).",
+                "Reduce upstream inflow or divert traffic around congested walkways.",
                 score);
         } else {
             evaluateZoneAlert(zkey, z, false, "INFO", "", "", "", score);
@@ -1260,6 +1276,7 @@ bool SimulationEngine::resetEmergency(std::string& error_message) {
         return false;
     }
     config_.scenario = pre_emergency_scenario_;
+    config_.arrival_rate = pre_emergency_arrival_rate_;
     return reset(error_message);
 }
 
